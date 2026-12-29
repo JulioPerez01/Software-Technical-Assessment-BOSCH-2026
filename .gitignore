@@ -1,0 +1,56 @@
+# Python bytecode, builds and package metadata
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Local environments
+.venv/
+venv/
+env/
+ENV/
+
+# Test reports and caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage*
+htmlcov/
+coverage.xml
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.aws/
+.secrets/
+secrets.json
+credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editors, operating systems and temporary files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+
+# Node.js dependencies and caches
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+
+# Generated reports
+/output/*
+!/output/.gitkeep
