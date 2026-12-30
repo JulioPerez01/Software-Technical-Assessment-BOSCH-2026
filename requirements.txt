@@ -1,0 +1,12 @@
+# REST API and ASGI server
+fastapi>=0.120,<1
+uvicorn>=0.38,<1
+pydantic>=2.12,<3
+
+# Data processing and anomaly detection
+pandas>=2.3.3,<4
+scikit-learn>=1.8,<2
+
+# Test runner and FastAPI TestClient transport
+pytest>=9,<10
+httpx>=0.28,<1

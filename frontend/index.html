@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Production Dashboard</title>
+  <meta name="application-name" content="Production Dashboard">
+  <meta name="description" content="Production Dashboard for machine performance, defect analysis, data quality and statistical anomaly detection.">
+  <meta name="theme-color" content="#007F9E">
+  <script>
+    // Restore the desktop rail before first paint. Storage may be disabled.
+    try {
+      document.documentElement.classList.toggle("compact", localStorage.getItem("production.sidebar") === "compact");
+    } catch {}
+  </script>
+  <link rel="icon" href="/static/mark.svg">
+  <link rel="preload" as="font" href="/static/vendor/inter.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <link rel="stylesheet" href="/static/css/help.css">
+  <script defer src="/static/vendor/chart.umd.js"></script>
+  <script type="module" src="/static/js/dashboard.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="rail-heading">
+      <a href="#overview" class="brand" aria-label="Production Dashboard"><img src="/static/mark.svg" alt="" width="33" height="33"><span>Production<br>Dashboard</span></a>
+      <button id="rail-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="navigation shortcuts"><i data-icon="panel"></i></button>
+    </div>
+    <nav id="navigation" aria-label="Dashboard">
+      <p>Analytics</p>
+      <a href="#overview"><i data-icon="grid"></i>Production Overview</a>
+      <a href="#anomalies"><i data-icon="pulse"></i>Anomaly Detection</a>
+      <a href="#quality"><i data-icon="shield"></i>Data Quality</a>
+      <p>Project</p>
+      <a href="#architecture"><i data-icon="flow"></i>System Architecture</a>
+      <a href="#documentation"><i data-icon="book"></i>Technical Documentation</a>
+      <a href="#manual"><i data-icon="manual"></i>User Manual</a>
+    </nav>
+    <div id="shortcuts" class="mt-auto pt-4">
+      <a href="/docs" target="_blank" rel="noopener"><i data-icon="code"></i>Swagger UI<i data-icon="external"></i></a>
+      <a href="https://github.com/JulioPerez01/Software-Technical-Assessment-BOSCH-2026" target="_blank" rel="noopener"><i data-icon="git"></i>GitHub Repository<i data-icon="external"></i></a>
+    </div>
+  </aside>
+  <div id="rail-tip" role="tooltip" hidden></div>
+  <button id="backdrop" aria-label="Close menu" hidden></button>
+  <div class="workspace">
+    <header>
+      <button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><i data-icon="menu"></i></button>
+      <span class="hidden sm:flex items-center gap-3"><i data-icon="factory"></i>Production Dashboard<span>/</span></span>
+      <span id="crumb" class="hidden sm:block font-medium"></span>
+      <span id="health" class="ml-auto" role="status">Checking API</span>
+      <button id="refresh" class="button"><i data-icon="refresh"></i>Refresh</button>
+    </header>
+    <main>
+      <h1 id="title"></h1>
+      <p id="subtitle"></p>
+      <div id="notice" role="status" hidden><span></span><button class="button" id="retry">Retry</button></div>
+      <section id="overview" hidden>
+        <form id="filters">
+          <div id="fields">
+            <div id="machine-picker"></div>
+            <div id="product-picker"></div>
+            <label>Start Date<input type="date" name="date_from"></label>
+            <label>End Date<input type="date" name="date_to"></label>
+            <div id="status-picker"></div>
+          </div>
+          <div class="panel-top">
+            <div><span id="selection" role="status"></span><span id="filter-help"></span></div>
+            <div class="flex gap-2">
+              <button type="button" class="button" id="reset-filters">Reset Filters</button>
+              <button type="submit" class="button" id="apply">Apply Filters</button>
+            </div>
+          </div>
+        </form>
+        <div id="analysis-message" role="status" hidden></div>
+        <div id="analysis-content">
+        <div class="kpis"></div>
+        <div id="views" role="group" aria-label="Production analysis">
+          <button data-view="status">Production Status</button>
+          <button data-view="cycles">Cycle Time Analysis</button>
+          <button data-view="defects">Defect Analysis</button>
+          <button data-view="volume" aria-pressed="true">Production Volume</button>
+          <button data-view="errors">Error Rate Analysis</button>
+        </div>
+        <div id="volume">
+        <div class="overview-plots">
+          <article>
+            <div class="panel-top"><h2>Production Count by Machine</h2>
+              <label><span class="sr-only">Production chart order</span><select id="order"><option value="id">Machine ID</option><option value="count">Most records</option></select></label>
+            </div>
+            <div class="plot"><canvas id="production" aria-label="Production records by machine" role="img"></canvas></div>
+          </article>
+          <article id="split">
+            <div class="panel-top"><h2>Anomalies · Full batch</h2><a href="#anomalies" aria-label="Open anomaly detection"><i data-icon="arrow"></i></a></div>
+            <div class="ratio-chart"><canvas id="ratio" role="img" aria-label="Anomalous and normal observations"></canvas>
+              <div><strong id="rate"></strong><span>Anomaly rate</span></div></div>
+            <div id="legend"></div>
+          </article>
+        </div>
+        <article class="table-panel" id="batch-machines">
+          <div class="panel-top"><h2>Machine Breakdown</h2><a class="action" href="#anomalies">View anomalies <i data-icon="arrow"></i></a></div>
+          <div class="scroll"><table><thead><tr><th>Machine ID</th><th>Production records</th><th>Full batch anomalies</th><th>Details</th></tr></thead><tbody id="breakdown"></tbody></table></div>
+        </article>
+        </div>
+        <div id="analysis-detail"></div>
+        </div>
+      </section>
+      <section id="anomalies" hidden>
+        <div class="kpis"></div>
+        <div class="plots">
+          <article><h2>Anomalies by Machine</h2><div class="plot"><canvas id="counts" role="img" aria-label="Anomalies per machine"></canvas></div></article>
+          <article><h2>Normal vs. Anomalous Records</h2><div class="plot"><canvas id="scatter" role="img" aria-label="Cycle time versus temperature"></canvas></div></article>
+        </div>
+        <article><h2>Anomaly Score Distribution</h2><p>Negative scores indicate unusual observations. Scores are relative to each machine, not failure probabilities.</p><div class="plot compact"><canvas id="scores" role="img" aria-label="Record counts grouped by decision score"></canvas></div></article>
+        <article class="table-panel">
+          <div class="panel-top"><h2>Detected Anomalies</h2>
+            <div class="flex flex-wrap gap-2">
+              <select id="machine" aria-label="Filter by machine"></select>
+              <select id="sort" aria-label="Sort by anomaly score"><option value="1">Lowest score first</option><option value="-1">Highest score first</option></select>
+            </div>
+          </div>
+          <div class="scroll"><table><thead><tr><th>Record</th><th>Machine ID</th><th>Cycle time</th><th>Temperature</th><th>Defects</th><th>Status</th><th>Score</th></tr></thead><tbody id="events"></tbody></table></div>
+          <div class="panel-top"><span id="range" aria-live="polite"></span><div class="flex gap-2"><button class="button" id="prev">Previous</button><button class="button" id="next">Next</button></div></div>
+        </article>
+        <p class="note">Each machine has its own Isolation Forest. The model isolates unusual combinations of cycle time and temperature. Flags require investigation and do not confirm equipment failures. The CSV does not specify physical units.</p>
+      </section>
+      <section id="quality" hidden>
+        <div class="kpis"></div>
+        <article><h2>Metric Coverage</h2><div id="coverage"></div></article>
+        <div class="plots">
+          <article><h2>Missing Values by Field</h2><div id="missing"></div></article>
+          <article><h2>Data Quality Errors</h2><p>Critical validation failures. Expand a rule to see source row numbers.</p><div id="errors"></div></article>
+          <article><h2>Warnings</h2><div id="warnings"></div></article>
+          <article><h2>Excluded from Detection</h2><div id="excluded"></div></article>
+        </div>
+        <article><h2>Processing Steps</h2><ul id="steps"></ul></article>
+      </section>
+      <section id="architecture" hidden>
+        <article><h2>Data Processing Flow</h2>
+          <ol class="flow">
+            <li><b>CSV input</b><p>Each production event keeps its original row number for traceability.</p></li>
+            <li><b>Data processing &amp; validation</b><p>Python and Pandas normalize fields, validate types and flag duplicate records without removing input rows.</p></li>
+            <li><b>Production analytics</b><p>Five metrics use field-specific eligibility. Every positive defect count contributes one error record.</p></li>
+            <li><b>Isolation Forest</b><p>Scikit-learn fits a model per machine using cycle time and temperature from the same processed batch. Each machine needs 256 eligible observations.</p></li>
+            <li><b>JSON results</b><p>The batch replaces the report atomically. Metrics, coverage, validation issues and anomaly results share one snapshot.</p></li>
+            <li><b>FastAPI</b><p>Uvicorn serves read-only endpoints. Pydantic checks the report before returning public fields. HTTP requests never train the models.</p></li>
+            <li><b>Dashboard</b><p>JavaScript Fetch loads one report. Chart.js renders the graphs and compiled Tailwind CSS adapts the layout to the screen.</p></li>
+          </ol>
+        </article>
+      </section>
+      <section id="manual" hidden>
+        <article>
+          <div class="panel-top">
+            <h2>Contents</h2>
+            <div id="languages" role="group" aria-label="Manual language">
+              <button lang="en" aria-pressed="true">English</button>
+              <button lang="es" aria-pressed="false">Español</button>
+            </div>
+          </div>
+          <div class="guide">
+            <ol id="chapter-index"></ol>
+            <div id="chapter" tabindex="-1"></div>
+          </div>
+        </article>
+      </section>
+      <section id="documentation" hidden>
+        <article><h2>Production Dashboard</h2><p>Explore production counts, review data quality and inspect unusual machine behavior in the latest CSV batch.</p>
+          <div class="flex flex-wrap gap-3 mt-5"><a class="button" href="/docs">Swagger UI ↗</a><a class="button" href="/redoc">ReDoc ↗</a><a id="repo" class="button">GitHub repository ↗</a></div>
+        </article>
+        <article><h2>REST API</h2><div id="endpoints"></div></article>
+        <article><h2>Validation &amp; Testing</h2><p>Pytest checks ingestion, metric calculations, reproducibility, model classifications and HTTP responses against isolated reports. Browser checks cover charts, navigation, filtering and recovery from missing reports.</p></article>
+        <article><h2>Known Limitations</h2><p>Source units are unspecified. Negative defect counts are unknown. Duplicates contribute to production counts but are excluded from model fitting. The same batch is used for training and scoring. Without verified failure labels, future accuracy is unknown.</p></article>
+      </section>
+    </main>
+  </div>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="panel-top">
+      <h2 id="help-title"></h2>
+      <button type="button" aria-label="Close explanation" autofocus>×</button>
+    </div>
+    <div id="help-body"></div>
+  </dialog>
+</body>
+</html>

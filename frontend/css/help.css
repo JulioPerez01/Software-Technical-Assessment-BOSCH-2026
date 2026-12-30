@@ -1,0 +1,56 @@
+/* Keep explanations alongside the last word without changing chart dimensions. */
+.info-button {
+  display:inline-grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  margin:-4px -3px -4px 2px;
+  vertical-align:middle;
+  border-radius:50%;
+  color:var(--hover);
+  font:650 11px/1 Inter,sans-serif;
+  letter-spacing:0;
+  position:relative;
+}
+.info-button::before {content:"";position:absolute;inset:4px;border:1.4px solid;border-radius:50%}
+.info-button:hover,.info-button:focus-visible,#help-dialog button:hover {background:var(--active)}
+.kpis article {container-type:inline-size}
+.kpis h2 span,.analysis-summary div > span {text-wrap:balance}
+@container (max-width: 194px) {
+  .kpis h2 i {display:none}
+}
+h2.panel-top:has(.info-button) {display:block}
+#help-dialog {
+  margin:auto;
+  padding:0;
+  width:min(460px,calc(100% - 32px));
+  max-height:85dvh;
+  background:var(--card);
+  color:var(--text);
+  border-radius:14px;
+  box-shadow:0 16px 55px #15283b38;
+  overscroll-behavior:contain;
+}
+#help-dialog::backdrop {background:#15283b66}
+body:has(#help-dialog[open]) {overflow:hidden}
+#help-dialog .panel-top {padding:15px 20px;flex-wrap:nowrap;position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line)}
+#help-dialog button {font-size:23px;color:var(--hover);flex:0 0 34px;border-radius:8px}
+#help-body {padding:20px 24px 24px;font-size:14px;line-height:1.65}
+#help-body h3 {color:var(--hover);font-weight:650;margin:16px 0 3px}
+#languages {display:flex;background:var(--background);border:1px solid var(--line);padding:3px;border-radius:9px}
+#manual button {font-size:13px;font-weight:550;padding:8px 12px;border-radius:6px;color:var(--hover)}
+#manual button:hover,#chapter-index [aria-current] {background:var(--active)}
+#languages button[aria-pressed=true] {color:white;background:var(--hover)}
+.guide {display:grid;grid-template-columns:minmax(240px,32%) 1fr;gap:28px;border-top:1px solid var(--line);padding-top:18px;margin-top:16px}
+#chapter-index {padding-right:16px;border-right:1px solid var(--line)}
+#chapter-index button {text-align:left;width:100%}
+#chapter {scroll-margin:90px;align-self:start;padding:6px;max-width:68ch}
+#chapter h3 {font-size:20px;font-weight:650;letter-spacing:-.02em}
+#chapter p {font-size:15px;color:var(--sidebar-text);line-height:1.65;margin:14px 0}
+#chapter button {text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px) {
+  .guide {display:block}
+  #chapter-index {border:0;padding:0}
+  #chapter {margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+  #chapter-index button {min-height:40px;scroll-margin:90px}
+}
