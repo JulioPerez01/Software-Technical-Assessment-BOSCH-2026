@@ -41,7 +41,33 @@
       <p id="subtitle"></p>
       <div id="notice" role="status" hidden><span></span><button class="button" id="retry">Retry</button></div>
       <section id="overview" hidden>
+        <form id="filters">
+          <div id="fields">
+            <div id="machine-picker"></div>
+            <div id="product-picker"></div>
+            <label>Start Date<input type="date" name="date_from"></label>
+            <label>End Date<input type="date" name="date_to"></label>
+            <div id="status-picker"></div>
+          </div>
+          <div class="panel-top">
+            <span id="selection" role="status"></span>
+            <div class="flex gap-2">
+              <button type="button" class="button" id="reset-filters">Reset Filters</button>
+              <button type="submit" class="button" id="apply">Apply Filters</button>
+            </div>
+          </div>
+        </form>
+        <div id="analysis-message" role="status" hidden></div>
+        <div id="analysis-content">
         <div class="kpis"></div>
+        <div id="views" role="group" aria-label="Production analysis">
+          <button data-view="status">Production Status</button>
+          <button data-view="cycles">Cycle Time Analysis</button>
+          <button data-view="defects">Defect Analysis</button>
+          <button data-view="volume" aria-pressed="true">Production Volume</button>
+          <button data-view="errors">Error Rate Analysis</button>
+        </div>
+        <div id="volume">
         <div class="overview-plots">
           <article>
             <div class="panel-top"><h2>Production Count by Machine</h2>
@@ -50,16 +76,19 @@
             <div class="plot"><canvas id="production" aria-label="Production records by machine" role="img"></canvas></div>
           </article>
           <article id="split">
-            <div class="panel-top"><h2>Anomaly Overview</h2><a href="#anomalies" aria-label="Open anomaly detection"><i data-icon="arrow"></i></a></div>
+            <div class="panel-top"><h2>Anomalies · Full batch</h2><a href="#anomalies" aria-label="Open anomaly detection"><i data-icon="arrow"></i></a></div>
             <div class="ratio-chart"><canvas id="ratio" role="img" aria-label="Anomalous and normal observations"></canvas>
               <div><strong id="rate"></strong><span>Anomaly rate</span></div></div>
             <div id="legend"></div>
           </article>
         </div>
-        <article class="table-panel">
+        <article class="table-panel" id="batch-machines">
           <div class="panel-top"><h2>Machine Breakdown</h2><a class="action" href="#anomalies">View anomalies <i data-icon="arrow"></i></a></div>
-          <div class="scroll"><table><thead><tr><th>Machine ID</th><th>Production records</th><th>Detected anomalies</th><th>Details</th></tr></thead><tbody id="breakdown"></tbody></table></div>
+          <div class="scroll"><table><thead><tr><th>Machine ID</th><th>Production records</th><th>Full batch anomalies</th><th>Details</th></tr></thead><tbody id="breakdown"></tbody></table></div>
         </article>
+        </div>
+        <div id="analysis-detail"></div>
+        </div>
       </section>
       <section id="anomalies" hidden>
         <div class="kpis"></div>

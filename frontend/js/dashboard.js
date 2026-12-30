@@ -1,11 +1,12 @@
 import { checkHealth, fetchResults } from "./api.js";
 import { bars, ring, detectionCharts, clearCharts } from "./charts.js";
+import { initProduction, showProduction } from "./production.js";
 
 const $ = selector => document.querySelector(selector);
 const pages = {
   overview: ["Production Overview", "Production metrics and machine performance for the latest batch."],
-  anomalies: ["Anomaly Detection", "Isolation Forest flags unusual behavior relative to each machine’s operating history."],
-  quality: ["Data Quality", "Review input validation, missing values and the coverage of each metric."],
+  anomalies: ["Anomaly Detection", "Full batch · Production filters do not affect Isolation Forest results."],
+  quality: ["Data Quality", "Full batch · Review validation, missing values and coverage before production filters."],
   architecture: ["System Architecture", "Follow a production event from CSV input to the web dashboard."],
   documentation: ["Technical Documentation", "API reference, validation and project limitations."],
 };
@@ -60,21 +61,26 @@ function cards(section, items) {
   }));
 }
 
+let currentMetrics;
 function productionBars() {
-  const entries = Object.entries(report.metrics.production_count_by_machine);
+  const entries = Object.entries(currentMetrics.production_count_by_machine);
   if ($("#order").value === "count") entries.sort((a,b) => b[1] - a[1]);
   bars("production", entries);
 }
 
-function overview({ metrics: m, metric_coverage: c, anomaly_detection: a }) {
+function overview({ metrics: m, metric_coverage: c }, filtered, view) {
+  const a = report.anomaly_detection;
+  currentMetrics = m;
   const unknown = c.unknown_defect_records;
   const limited = unknown ? fmt(unknown) + " unknown · Lower bound" : "All counts available";
   cards("overview", [
-    ["Total Input Records", fmt(m.total_records), "All production events", "records"],
+    ["Total Input Records", fmt(m.total_records), filtered ? "Selected events" : "All production events", "records"],
     ["Average Cycle Time", fmt(m.average_cycle_time, 2), fmt(c.cycle_time_records_used) + " records · Unit unspecified", "clock", "teal"],
     ["Total Defects", fmt(m.total_defects), limited, "warning", "orange"],
     ["Error Percentage", fmt(m.error_percentage, 2, "%"), fmt(c.records_with_errors) + " confirmed" + (unknown ? " · Lower bound" : ""), "percent", "red"],
   ]);
+  $("#volume").hidden = view !== "volume";
+  if (view !== "volume") return;
   productionBars();
   const available = Boolean(a?.evaluated_records);
   $("#split .ratio-chart").hidden = !available;
@@ -209,7 +215,7 @@ function render() {
   $("#retry").hidden = loading;
   if (message) return;
   $("#" + key).hidden = false;
-  if (key === "overview") overview(report);
+  if (key === "overview") showProduction();
   if (key === "anomalies") detection(report.anomaly_detection);
   if (key === "quality") quality(report);
 }
@@ -227,6 +233,7 @@ async function refresh() {
   });
   try {
     report = await fetchResults();
+    await initProduction(report, overview);
     page = 0;
     const ids = Object.keys(report.anomaly_detection?.anomalies_by_machine || {});
     $("#machine").replaceChildren(new Option("All machines",""), ...ids.map(id => new Option(id,id)));
@@ -243,6 +250,7 @@ $("#repo").href = $("aside a[href^='https']").href;
 for (const [url,info] of Object.entries({
   "/health":"Service status", "/api/v1/metrics":"Production metrics", "/api/v1/machines":"Machine counts",
   "/api/v1/data-quality":"Validation and coverage", "/api/v1/anomalies":"Isolation Forest results", "/api/v1/results":"Complete batch report",
+  "/api/v1/filter-options":"Available filters", "/api/v1/analytics":"Filtered production metrics",
 })) {
   const anchor = node("a","GET " + url);
   anchor.href = url;

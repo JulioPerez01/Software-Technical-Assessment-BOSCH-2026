@@ -6,8 +6,16 @@ const grid = { color: "#e6ebf3", drawTicks: false };
 const axis = { border: { display: false }, ticks: { padding: 9, color: "#526480" } };
 
 function draw(id, type, data, options, plugins = []) {
-  charts.get(id)?.destroy();
-  charts.set(id, new Chart(document.getElementById(id), {
+  const element = document.getElementById(id);
+  const existing = charts.get(id);
+  if (existing?.canvas === element && existing.config.type === type) {
+    existing.data = data;
+    existing.options = { ...existing.config.options, ...options };
+    existing.update("none");
+    return;
+  }
+  existing?.destroy();
+  charts.set(id, new Chart(element, {
     type, data, plugins,
     options: { responsive: true, maintainAspectRatio: false, animation: false,
       font: { family: "Inter, sans-serif" }, ...options },
@@ -17,6 +25,43 @@ function draw(id, type, data, options, plugins = []) {
 export function clearCharts() {
   charts.forEach(chart => chart.destroy());
   charts.clear();
+}
+
+export function removeDetailCharts() {
+  for (const [id, chart] of charts) {
+    if (chart.canvas.closest("#analysis-detail")) {
+      chart.destroy();
+      charts.delete(id);
+    }
+  }
+}
+
+export function detailPlot(id, labels, datasets, mode) {
+  const palette = [blue, "#059787", "#7c55c7", orange, "#53809e", "#c23c5c"];
+  const donut = mode === "donut";
+  const stacked = mode === "stacked";
+  const settings = {
+    indexAxis: mode === "horizontal" ? "y" : "x",
+    plugins: { legend: { display: donut || datasets.length > 1, position: "bottom" } },
+  };
+  if (!donut) {
+    settings.scales = {
+      x: { ...axis, stacked, grid: { display: false }, beginAtZero: true },
+      y: { ...axis, stacked, grid, beginAtZero: true },
+    };
+    if (mode === "pareto") {
+      settings.scales.share = { ...axis, position: "right", min: 0, max: 100,
+        ticks: { callback: n => n + "%" }, grid: { display: false } };
+    }
+  }
+  draw(id, donut ? "doughnut" : "bar", {
+    labels,
+    datasets: datasets.map((series, i) => ({
+      borderRadius: 3, maxBarThickness: 46,
+      backgroundColor: donut ? ["#059787", "#db4845", "#f29435", "#8293aa"] : palette[i % palette.length],
+      ...series,
+    })),
+  }, settings);
 }
 
 const labels = {

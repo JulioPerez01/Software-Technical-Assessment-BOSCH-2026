@@ -42,6 +42,41 @@ async function run() {
       Object.values(m.production_count_by_machine));
     assert.deepEqual(await chart("ratio"),[2]);
     await noOverflow();
+    const selectView = key => page.click('[data-view="' + key + '"]');
+    const choices = await (await page.request.get(url + "/api/v1/filter-options")).json();
+    for (const key of ["machine","product","status"]) {
+      await page.click("#" + key + "-picker summary");
+      const options = page.locator("#" + key + "-picker input");
+      await options.first().check();
+      if (key !== "status") await options.nth(1).check();
+    }
+    await page.fill('[name="date_from"]',choices.min_timestamp.slice(0,10));
+    await page.fill('[name="date_to"]',choices.max_timestamp.slice(0,10));
+    await page.click("#apply");
+    await visible("#analysis-content");
+    const filtered = await (await page.request.get(url + "/api/v1/analytics?" +
+      await page.evaluate(() => new URLSearchParams(new FormData(document.querySelector("#filters"))).toString()))).json();
+    assert.equal(await text("#overview .kpis article:first-child strong"),fmt(filtered.metrics.total_records));
+    assert.equal(await page.locator("#breakdown tr").count(),2);
+    assert.deepEqual(await chart("products-chart"),[2,2]);
+    for (const [view,canvas] of [["status","status-chart"],["cycles","products-chart"],["defects","pareto"],["errors","detail-Machine"]]) {
+      await selectView(view);
+      await visible("#"+canvas);
+      await noOverflow();
+    }
+    await page.click("#reset-filters");
+    await visible("#analysis-content");
+    await visible(".heat");
+    await selectView("cycles");
+    await snapshot("cycles");
+    await selectView("volume");
+    assert.equal(await text("#overview .kpis article:first-child strong"),fmt(m.total_records));
+    await page.route("**/api/v1/analytics*",route=>route.fulfill({json:{metrics:{total_records:0}}}));
+    await page.click("#apply");
+    await page.getByText(/No events match/).waitFor();
+    await page.unroute("**/api/v1/analytics*");
+    await page.click("#reset-filters");
+    await visible("#analysis-content");
     await page.selectOption("#order","count");
     await page.click("#breakdown a");
     await visible("#events tr");
@@ -75,6 +110,10 @@ async function run() {
         await noOverflow();
       }
       await snapshot(width===390 ? "mobile":"tablet");
+      for (const view of ["cycles","status","errors","defects","volume"]) {
+        await selectView(view);
+        await noOverflow();
+      }
     }
     assert.deepEqual(errors,[]);
     console.log("Verified charts, KPIs, navigation, sorting, filtering, pagination, responsive layouts and console.");
@@ -96,9 +135,13 @@ async function run() {
     await page.unroute(path);
     await page.route(path,route=>route.fulfill({json:{...report,anomaly_detection:null,
       metrics:{...m,total_defects:null,error_percentage:null,average_cycle_time:null}}}));
+    const analytics = await (await page.request.get(url + "/api/v1/analytics")).json();
+    await page.route("**/api/v1/analytics*",route=>route.fulfill({json:{...analytics,
+      metrics:{...m,total_defects:null,error_percentage:null,average_cycle_time:null}}}));
     await page.click("#retry");
     await visible("#breakdown tr");
     assert.match(await text("#overview .kpis"),/Unavailable/);
+    await page.unroute("**/api/v1/analytics*");
     await page.unroute(path);
     await page.click("#refresh");
     await visible("#ratio");

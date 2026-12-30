@@ -24,3 +24,6 @@ export async function fetchResults() {
   }
   return data;
 }
+
+export const fetchOptions = () => request("/api/v1/filter-options");
+export const fetchAnalytics = params => request("/api/v1/analytics?" + params.toString());

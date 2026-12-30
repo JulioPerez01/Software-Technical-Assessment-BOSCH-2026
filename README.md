@@ -3,7 +3,7 @@ Julio César Pérez Rodríguez
 
 ## Manufacturing Intelligence Dashboard
 
-**Phase 7** adds a responsive dashboard served by FastAPI.
+The dashboard supports dynamic production filters and five detailed analysis views.
 
 ![Production Overview with batch metrics, machine counts and anomaly rate](docs/screenshots/overview.png)
 
@@ -19,8 +19,8 @@ percentage of records with errors.
 ## Solution Architecture
 
 The Python pipeline validates the CSV, calculates metrics, fits the models and writes a JSON
-report. FastAPI reads the latest file and validates it with Pydantic on each
-data request. See the [architecture diagram](docs/architecture.md).
+report and a private event projection. FastAPI serves batch results and computes
+filtered summaries from cached events. See the [architecture diagram](docs/architecture.md).
 
 ## Technologies Used
 
@@ -78,16 +78,47 @@ python -m uvicorn src.api:app --reload
 ```
 
 Open [Manufacturing Intelligence](http://127.0.0.1:8000/). Refresh reads the
-current report without retraining the model. The dashboard uses one request
-to `/api/v1/results` for all data and a separate `/health` liveness check.
+current report without retraining the model. Run the batch once after upgrading
+to generate the private `output/results.json.events.json` file. Keep both files
+together outside the frontend directory. They are ignored by Git.
 
 | View | What to explore |
 |---|---|
-| Production Overview | Four KPI cards, sortable machine bars, anomaly rate and per-machine review links |
+| Production Overview | Filtered KPIs, five analysis views and links to full-batch anomaly review |
 | Anomaly Detection | Machine counts, scatter plot, score histogram and a filterable, sortable, paginated table |
 | Data Quality | Validation rules, affected source rows, missing fields, metric coverage and exclusions |
 | System Architecture | Processing, analytics, model and API responsibilities |
 | Technical Documentation | Endpoint directory, Swagger UI, repository, tests and limitations |
+
+### Dynamic filtering
+
+In Production Overview, select machines, products, dates and statuses, then
+choose **Apply Filters**. Multiple choices within one field are alternatives.
+Different fields must all match. Both date bounds include the entire day in
+source time. A date filter excludes undated records, even when both dates
+span the whole batch. **Reset Filters** restores all events including the two
+unparseable timestamps in the supplied batch. The full-batch anomaly and data
+quality pages are independent of these controls.
+
+### Advanced production analytics
+
+| View | Definitions and displays |
+|---|---|
+| Production Status | Status count / selected events, including an Unknown category. Numeric issues count each affected row once. An allowed missing downtime cycle is shown separately. |
+| Cycle Time Analysis | The assessment mean includes nonnegative downtime cycles. The active mean uses individual nonnegative Completed and Rejected durations. Tables include sample sizes. |
+| Defect Analysis | Sum of valid nonnegative counts. Defect distribution is group defects / selected known defects. The Pareto line accumulates this share in descending order. |
+| Production Volume | Every row is one event. Group share is group events / selected events. The matrix preserves unassigned machines and unknown products. |
+| Error Rate Analysis | Rows with positive defect counts / all rows in the same group. The heatmap includes group sizes. Unknown counts make the confirmed rate a lower bound. |
+
+All percentages multiply the corresponding fraction by 100. Data quality error
+percentage uses rows with critical validation failures / selected events.
+Anomaly percentage uses statistically flagged events / evaluated events across
+the full batch. Neither changes the definition of a production error.
+
+For the original batch the active mean is 60.64558403361344 across 2,380 cycles,
+compared with the assessment mean of 57.87349238171611 across 2,494 values.
+Ten rows (0.40%) have numeric issues and 11 (0.44%) have critical validation
+failures. These sets overlap. [View cycle analysis](docs/screenshots/cycles.png).
 
 ### Rebuilding frontend assets
 
@@ -122,6 +153,8 @@ or the [OpenAPI specification](http://127.0.0.1:8000/openapi.json).
 | Method | Path | Response |
 |---|---|---|
 | GET | /health | Service liveness, even without a report |
+| GET | /api/v1/filter-options | Observed machine, product and status choices plus timestamp bounds |
+| GET | /api/v1/analytics | Filtered metrics, coverage, status counts, group summaries and Pareto data |
 | GET | /api/v1/metrics | Five production metrics |
 | GET | /api/v1/machines | Event counts including unassigned records |
 | GET | /api/v1/data-quality | Quality findings and metric coverage |
@@ -133,6 +166,8 @@ Example requests from a second PowerShell terminal:
 ```powershell
 curl.exe http://127.0.0.1:8000/health
 curl.exe http://127.0.0.1:8000/api/v1/metrics
+curl.exe http://127.0.0.1:8000/api/v1/filter-options
+curl.exe "http://127.0.0.1:8000/api/v1/analytics?machine_id=MC-001&machine_id=MC-002&product_id=PRD-001&date_from=2026-11-02&date_to=2026-11-07&production_status=Completed"
 ```
 
 Health returns `{"status":"ok"}`. The supplied batch returns these metrics:
@@ -191,8 +226,9 @@ See [model design and results](docs/anomaly_detection.md).
 
 Run `python -m pytest -q` from the repository root. Processing tests cover
 file handling, normalization, validation, traceability and the original sample.
-Phase 7 passed 84 tests covering processing, analytics, anomaly detection,
-API contracts, root HTML and public assets.
+The expanded suite passed 96 tests covering processing, analytics, anomaly detection,
+API contracts, root HTML, public assets, combined filters, inclusive dates,
+group denominators, invalid values, empty selections and snapshot consistency.
 FastAPI TestClient and HTTPX exercise isolated report files without Uvicorn.
 They verify analytics consistency, response filtering, nulls, errors and docs.
 If the Windows temporary folder is restricted, use a dedicated test directory:
@@ -214,7 +250,9 @@ loading, unavailable reports and retry. Mobile tables scroll horizontally.
 
 Cycle time and temperature units still require confirmation. Machine counts
 describe events, with no verified conversion to physical units. The service
-reads the entire report per data request and does not check report age.
+reads the full report on batch routes. Dynamic analytics caches the event
+projection per worker and computes summaries per selection. It targets batches
+that fit in memory. A missing or mismatched pair disables dynamic analytics.
 The dashboard displays a batch snapshot and refreshes on demand. Authentication
 and deployment are outside this phase.
 
