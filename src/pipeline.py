@@ -32,20 +32,27 @@ def run_pipeline(
     if private.resolve() == Path(csv_path).resolve():
         raise ValueError("Event file must not overwrite the source CSV")
     target.parent.mkdir(parents=True, exist_ok=True)
+    previous = private.read_bytes() if private.exists() else None
     _publish(private, serialize_events(data, quality, payload))
-    _publish(target, payload)
+    try:
+        _publish(target, payload)
+    except OSError:
+        # Keep the previous report usable when the second replacement fails.
+        if previous is None:
+            private.unlink(missing_ok=True)
+        else:
+            _publish(private, previous)
+        raise
     return results
 
 
-def _publish(target: Path, payload: str) -> None:
+def _publish(target: Path, payload: str | bytes) -> None:
     """Replace each file atomically. Readers verify the pair before use."""
-    stream = NamedTemporaryFile(
-        mode="w", encoding="utf-8", newline="\n", dir=target.parent, delete=False
-    )
+    stream = NamedTemporaryFile(mode="wb", dir=target.parent, delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
-            stream.write(payload)
+            stream.write(payload.encode("utf-8") if isinstance(payload, str) else payload)
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)

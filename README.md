@@ -230,13 +230,14 @@ See [model design and results](docs/anomaly_detection.md).
 
 ## Tests Performed
 
-Run `python -m pytest -q` from the repository root. Processing tests cover
-file handling, normalization, validation, traceability and the original sample.
-The expanded suite passed 96 tests covering processing, analytics, anomaly detection,
-API contracts, root HTML, public assets, combined filters, inclusive dates,
-group denominators, invalid values, empty selections and snapshot consistency.
-FastAPI TestClient and HTTPX exercise isolated report files without Uvicorn.
-They verify analytics consistency, response filtering, nulls, errors and docs.
+On 2026-12-30 all 106 tests passed in the project environment (22.97 s)
+and in a clean installation (23.06 s). Each run had zero failures, errors
+or skips and one Starlette TestClient deprecation warning. Independent CSV
+calculations verified all five required metrics. Integration tests checked
+repeatable batch files, recovery after publication failure, model predictions,
+API contracts, corrupted data, filter combinations and group denominators.
+See [Integration QA](docs/testing.md) for traceability and pending manual checks.
+
 If the Windows temporary folder is restricted, use a dedicated test directory:
 
 ```powershell
@@ -248,7 +249,7 @@ python -m pytest -v --tb=short --basetemp=".pytest_tmp_$(Get-Random)" -p no:cach
 With the server running locally and npm dependencies installed, use
 `npm run test:ui` to repeat the browser checks in installed Chrome. Override
 `DASHBOARD_URL` for another local port or set `BROWSER_CHANNEL=msedge` for Edge.
-The Chrome run covered 1440×1000, 820×1050 and 390×844 viewports, charts,
+Chrome passed at 1440×1000, 1280×800, 820×1050 and 390×844, covering charts,
 navigation, sorting, filtering, pagination, console errors, null values,
 loading, unavailable reports and retry. Mobile tables scroll horizontally.
 

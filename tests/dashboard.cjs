@@ -36,6 +36,13 @@ async function run() {
     await visible("#breakdown tr");
     await snapshot("overview");
     assert.match(await page.title(), /Production Dashboard/);
+    const repo = "https://github.com/JulioPerez01/Software-Technical-Assessment-BOSCH-2026";
+    assert.equal(await page.getAttribute("aside a[href^='https']", "href"), repo);
+    assert.equal(await page.getAttribute("#repo", "href"), repo);
+    assert.equal(await page.locator('a[href="/docs"]').count(), 2);
+    assert.match(await (await page.request.get(url + "/docs")).text(), /SwaggerUIBundle/);
+    assert(await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
+      .some(link => link.sheet && link.sheet.cssRules.length > 0)));
     assert.equal(await page.locator(".brand").innerText().then(s => s.replace(/\s+/g," ")), "Production Dashboard");
     const sidebarWidth = () => page.locator("#sidebar").evaluate(el => el.offsetWidth);
     const plotWidth = () => page.locator("#production").evaluate(el => el.offsetWidth);
@@ -182,6 +189,7 @@ async function run() {
     await page.unroute(path);
     await page.click("#refresh");
     await visible("#ratio");
+    assert.deepEqual(errors.filter(message => !message.includes("503 (Service Unavailable)")), []);
     console.log("Verified loading, 503, empty report, null metrics and retry.");
   } finally {
     await browser.close();

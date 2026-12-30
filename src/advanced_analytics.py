@@ -2,21 +2,47 @@
 
 import hashlib
 import json
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from .analytics import (
     calculate_average_cycle_time, calculate_error_percentage, calculate_metrics,
     calculate_total_defects, metric_coverage,
 )
 from .processing import STATUSES
+from .schemas import MachineKey
 
 DIMENSIONS = ["machine_id", "product_id", "production_status"]
 FIELDS = ["timestamp", *DIMENSIONS, "cycle_time", "defect_count", "is_valid"]
+
+
+class _Event(BaseModel, strict=True, allow_inf_nan=False, extra="forbid"):
+    """Check private fields before pandas can coerce malformed values."""
+
+    timestamp: str | None
+    machine_id: MachineKey
+    product_id: str = Field(pattern=r"^(PRD-[0-9]{3}|unknown)$")
+    production_status: Literal["Completed", "Rejected", "Downtime", "Unknown"]
+    cycle_time: float | None
+    defect_count: int | None = Field(ge=-(2**63), lt=2**63)
+    is_valid: bool
+    numeric_issue: bool
+    missing_downtime_cycle: bool
+
+    @field_validator("timestamp")
+    @classmethod
+    def check_timestamp(cls, value: str | None) -> str | None:
+        if value is not None:
+            datetime.strptime(value, "%Y-%m-%dT%H:%M:%S")
+        return value
+
+
+_EVENTS = TypeAdapter(list[_Event])
 
 
 def event_path(report: Path) -> Path:
@@ -61,6 +87,7 @@ def _read_snapshot(report: Path, versions: tuple) -> pd.DataFrame:
     rows = snapshot["rows"]
     if len(rows) != json.loads(payload)["metrics"]["total_records"]:
         raise ValueError("Incomplete event file")
+    _EVENTS.validate_python(rows)
     return pd.DataFrame(rows, dtype=object).astype({
         "timestamp": "string", "cycle_time": "Float64", "defect_count": "Int64",
         "is_valid": bool, "numeric_issue": bool, "missing_downtime_cycle": bool,

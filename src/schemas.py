@@ -2,6 +2,7 @@
 
 from collections import Counter
 from datetime import datetime
+from math import isclose
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
@@ -166,6 +167,9 @@ class AnomalyResponse(PublicModel):
             or self.evaluated_records != len(points)
             or self.excluded_records != len(excluded)
             or (self.anomaly_percentage is None) != (self.evaluated_records == 0)
+            or (self.evaluated_records > 0 and not isclose(
+                self.anomaly_percentage, 100 * self.total_anomalies / self.evaluated_records
+            ))
             or len(set(rows)) != len(rows) or max(rows, default=0) != len(rows)
             or any(point.anomaly_score >= 0 for point in self.anomalies)
             or any(point.anomaly_score < 0 for point in self.normal_points)
