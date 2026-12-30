@@ -1,1 +1,39 @@
-"""Coordinate processing, analytics, and anomaly detection to generate results.json."""
+"""Coordinate the CSV batch and publish its metrics and quality report."""
+
+import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any
+
+from .analytics import calculate_metrics, metric_coverage
+from .processing import DEFAULT_CSV, process_data
+
+DEFAULT_OUTPUT = DEFAULT_CSV.parents[1] / "output" / "results.json"
+
+
+def run_pipeline(
+    csv_path: str | Path = DEFAULT_CSV, output_path: str | Path = DEFAULT_OUTPUT
+) -> dict[str, Any]:
+    """Write a strict JSON report atomically and return the same results."""
+    target = Path(output_path).resolve()
+    if target in (Path(csv_path).resolve(), DEFAULT_CSV.resolve()):
+        raise ValueError("Output must not overwrite the source CSV")
+    data, quality = process_data(csv_path)
+    results = {
+        "metrics": calculate_metrics(data, quality),
+        "data_quality": quality,
+        "metric_coverage": metric_coverage(data),
+    }
+    payload = json.dumps(results, indent=2, allow_nan=False) + "\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", dir=target.parent, delete=False
+    )
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(payload)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return results

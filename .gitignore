@@ -54,3 +54,5 @@ node_modules/
 # Generated reports
 /output/*
 !/output/.gitkeep
+.pytest_tmp_*/
+pytest_results.txt
