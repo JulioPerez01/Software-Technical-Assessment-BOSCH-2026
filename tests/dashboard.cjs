@@ -35,6 +35,43 @@ async function run() {
     await page.goto(url);
     await visible("#breakdown tr");
     await snapshot("overview");
+    assert.match(await page.title(), /Production Dashboard/);
+    assert.equal(await page.locator(".brand").innerText().then(s => s.replace(/\s+/g," ")), "Production Dashboard");
+    const sidebarWidth = () => page.locator("#sidebar").evaluate(el => el.offsetWidth);
+    const plotWidth = () => page.locator("#production").evaluate(el => el.offsetWidth);
+    async function checkRail(expanded) {
+      await page.waitForTimeout(320);
+      assert.equal(await sidebarWidth(), expanded ? 240 : 72);
+      assert.equal(await page.getAttribute("#rail-toggle","aria-expanded"), String(expanded));
+      assert.equal(await page.getAttribute("nav [aria-current]","href"), "#overview");
+      assert(await page.evaluate(() => [...document.querySelectorAll("canvas")].every(canvas =>
+        !canvas.offsetWidth || Math.abs(canvas.offsetWidth - canvas.parentElement.clientWidth) < 2)));
+      await noOverflow();
+    }
+    await checkRail(true);
+    const initialWidth = await plotWidth();
+    await page.click("#rail-toggle");
+    await checkRail(false);
+    assert(await plotWidth() > initialWidth);
+    await page.hover('nav a[href="#anomalies"]');
+    await visible("#rail-tip");
+    assert.equal(await text("#rail-tip"),"Anomaly Detection");
+    await page.mouse.move(500,100);
+    await snapshot("compact");
+    await page.reload();
+    await visible("#breakdown tr");
+    await checkRail(false);
+    await page.focus("#rail-toggle");
+    await page.keyboard.press("Enter");
+    await checkRail(true);
+    await page.setViewportSize({width:1280,height:800});
+    await checkRail(true);
+    await page.click("#rail-toggle");
+    await checkRail(false);
+    await page.click("#rail-toggle");
+    await page.setViewportSize({width:1440,height:1000});
+    await checkRail(true);
+    console.log("Verified Production Dashboard, sidebar controls, persistence, tooltips and chart resize.");
     const fmt = n => n.toLocaleString("en-US");
     assert.deepEqual(await page.locator("#overview strong").allTextContents().then(values => values.slice(0,4)),
       [fmt(m.total_records),m.average_cycle_time.toFixed(2),fmt(m.total_defects),m.error_percentage.toFixed(2)+"%"]);

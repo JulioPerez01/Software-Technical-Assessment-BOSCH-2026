@@ -3,7 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Manufacturing Intelligence</title>
+  <title>Production Dashboard</title>
+  <meta name="application-name" content="Production Dashboard">
+  <meta name="description" content="Production Dashboard for machine performance, defect analysis, data quality and statistical anomaly detection.">
+  <meta name="theme-color" content="#007F9E">
+  <script>
+    // Restore the desktop rail before first paint. Storage may be disabled.
+    try {
+      document.documentElement.classList.toggle("compact", localStorage.getItem("production.sidebar") === "compact");
+    } catch {}
+  </script>
   <link rel="icon" href="/static/mark.svg">
   <link rel="preload" as="font" href="/static/vendor/inter.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/styles.css">
@@ -12,8 +21,11 @@
 </head>
 <body>
   <aside id="sidebar">
-    <a href="#overview" class="brand"><img src="/static/mark.svg" alt="" width="38" height="38"><span>Manufacturing<br>Intelligence</span></a>
-    <nav aria-label="Dashboard">
+    <div class="rail-heading">
+      <a href="#overview" class="brand" aria-label="Production Dashboard"><img src="/static/mark.svg" alt="" width="33" height="33"><span>Production<br>Dashboard</span></a>
+      <button id="rail-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="navigation shortcuts"><i data-icon="panel"></i></button>
+    </div>
+    <nav id="navigation" aria-label="Dashboard">
       <p>Analytics</p>
       <a href="#overview"><i data-icon="grid"></i>Production Overview</a>
       <a href="#anomalies"><i data-icon="pulse"></i>Anomaly Detection</a>
@@ -22,17 +34,18 @@
       <a href="#architecture"><i data-icon="flow"></i>System Architecture</a>
       <a href="#documentation"><i data-icon="book"></i>Technical Documentation</a>
     </nav>
-    <div class="mt-auto border-t border-slate-700 pt-4">
+    <div id="shortcuts" class="mt-auto pt-4">
       <a href="/docs" target="_blank" rel="noopener"><i data-icon="code"></i>Swagger UI<i data-icon="external"></i></a>
       <a href="https://github.com/JulioPerez01/Software-Technical-Assessment-BOSCH-2026" target="_blank" rel="noopener"><i data-icon="git"></i>GitHub Repository<i data-icon="external"></i></a>
     </div>
   </aside>
+  <div id="rail-tip" role="tooltip" hidden></div>
   <button id="backdrop" aria-label="Close menu" hidden></button>
   <div class="workspace">
     <header>
       <button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><i data-icon="menu"></i></button>
-      <span class="hidden sm:flex items-center gap-3"><i data-icon="factory"></i>Dashboard<span class="text-slate-400">/</span></span>
-      <span id="crumb" class="hidden sm:block font-medium text-slate-800"></span>
+      <span class="hidden sm:flex items-center gap-3"><i data-icon="factory"></i>Production Dashboard<span>/</span></span>
+      <span id="crumb" class="hidden sm:block font-medium"></span>
       <span id="health" class="ml-auto" role="status">Checking API</span>
       <button id="refresh" class="button"><i data-icon="refresh"></i>Refresh</button>
     </header>
@@ -134,7 +147,7 @@
         </article>
       </section>
       <section id="documentation" hidden>
-        <article><h2>Manufacturing Intelligence Dashboard</h2><p>Explore production counts, review data quality and inspect unusual machine behavior in the latest CSV batch.</p>
+        <article><h2>Production Dashboard</h2><p>Explore production counts, review data quality and inspect unusual machine behavior in the latest CSV batch.</p>
           <div class="flex flex-wrap gap-3 mt-5"><a class="button" href="/docs">Swagger UI ↗</a><a class="button" href="/redoc">ReDoc ↗</a><a id="repo" class="button">GitHub repository ↗</a></div>
         </article>
         <article><h2>REST API</h2><div id="endpoints"></div></article>

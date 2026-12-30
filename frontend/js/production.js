@@ -72,6 +72,8 @@ function configure() {
 }
 
 function setMessage(text) {
+  $("#analysis-message").classList.toggle("loading",busy);
+  $("#analysis-message").classList.toggle("error",Boolean(error) || text.startsWith("Start Date"));
   $("#analysis-message").hidden = !text;
   $("#analysis-message").textContent = text;
   $("#analysis-content").hidden = Boolean(text);
@@ -230,7 +232,8 @@ function matrix(machines, products, pairs) {
     if (volume) return format(g?.records ?? 0);
     if (!g) return "—";
     const cell = make("span",rate(g) + " · n=" + g.records,"heat");
-    if (g.error_percentage != null) cell.style.backgroundColor = "rgba(246,124,45," + Math.min(.48,g.error_percentage/50) + ")";
+    if (g.error_percentage != null) cell.style.backgroundColor =
+      "color-mix(in srgb, var(--error) " + Math.min(32,g.error_percentage * 2) + "%, var(--card))";
     return cell;
   }), volume ? format(data.by_machine[m].records) : rate(data.by_machine[m])]);
   rows.push(["All machines",...products.map(p => volume ? format(data.by_product[p].records) : rate(data.by_product[p])),
@@ -289,7 +292,7 @@ function analysis() {
     plot("pareto","Defect Pareto by Machine",data.pareto.map(p=>p.machine_id),[
       {label:"Known defects",data:data.pareto.map(p=>p.defects)},
       {label:"Cumulative share (%)",data:data.pareto.map(p=>p.cumulative_percentage),
-        type:"line",borderColor:"#d7550c",backgroundColor:"#d7550c",yAxisID:"share",order:-1},
+        type:"line",yAxisID:"share",order:-1},
     ],"pareto");
   }
   if (view === "volume" || view === "errors") matrix(machines,products,pairs);

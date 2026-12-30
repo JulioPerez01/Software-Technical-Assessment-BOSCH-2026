@@ -11,6 +11,7 @@ const pages = {
   documentation: ["Technical Documentation", "API reference, validation and project limitations."],
 };
 const paths = {
+  panel:"M4 3h16q1 0 1 2v14q0 2-1 2H4q-1 0-1-2V5q0-2 1-2z M9 3v18 M17 9l-3 3 3 3",
   grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   pulse:"M2 12h5l3-9 4 18 3-9h5",
   shield:"M12 2 3 6v5q0 7 9 11 9-4 9-11V6z M8 12l3 3 5-6",
@@ -88,7 +89,7 @@ function overview({ metrics: m, metric_coverage: c }, filtered, view) {
   if (available) {
     ring(a);
     $("#rate").textContent = fmt(a.anomaly_percentage, 2, "%");
-    for (const [label, count, color] of [["Normal",a.normal_records,"#306bea"],["Anomalous",a.total_anomalies,"#f37832"]]) {
+    for (const [label, count, color] of [["Normal",a.normal_records,"var(--primary)"],["Anomalous",a.total_anomalies,"var(--error)"]]) {
       const line = node("div", null, "line");
       const dot = node("span", null, "dot");
       dot.style.color = color;
@@ -144,7 +145,7 @@ function eventTable() {
 function detection(a) {
   cards("anomalies", [
     ["Evaluated Records",fmt(a.evaluated_records),"Production attempts","records"],
-    ["Detected Anomalies",fmt(a.total_anomalies),"Statistical flags","warning","orange"],
+    ["Detected Anomalies",fmt(a.total_anomalies),"Statistical flags","warning","red"],
     ["Anomaly Percentage",fmt(a.anomaly_percentage,2,"%"),"Of evaluated records","percent","red"],
     ["Excluded Records",fmt(a.excluded_records),"Without a prediction","shield","teal"],
   ]);
@@ -188,13 +189,50 @@ function menu(open) {
   $("#sidebar").classList.toggle("open",open);
   $("#backdrop").hidden = !open;
   $("#menu").setAttribute("aria-expanded",String(open));
+  $(".workspace").inert = open;
+  if (open) $("#sidebar a[aria-current]")?.focus();
 }
+
+const smallScreen = matchMedia("(max-width: 1080px)");
+const toggle = $("#rail-toggle");
+const tip = $("#rail-tip");
+const root = document.documentElement;
+function syncSidebar() {
+  const expanded = !root.classList.contains("compact");
+  toggle.setAttribute("aria-expanded",String(expanded));
+  toggle.setAttribute("aria-label",expanded ? "Collapse sidebar" : "Expand sidebar");
+  tip.hidden = true;
+}
+syncSidebar();
+toggle.onclick = () => {
+  root.classList.toggle("compact");
+  syncSidebar();
+  try {
+    localStorage.setItem("production.sidebar",root.classList.contains("compact") ? "compact" : "expanded");
+  } catch { /* Navigation still works with storage disabled. */ }
+};
+
+// A fixed tooltip stays visible even when the navigation rail scrolls.
+for (const control of document.querySelectorAll("#sidebar a, #rail-toggle")) {
+  if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label",control.textContent.trim());
+  function showTip() {
+    if (smallScreen.matches || (control !== toggle && !root.classList.contains("compact"))) return;
+    const bounds = control.getBoundingClientRect();
+    tip.textContent = control.getAttribute("aria-label");
+    tip.style.top = Math.min(innerHeight - 22, Math.max(22, bounds.top + bounds.height / 2)) + "px";
+    tip.style.left = $("#sidebar").getBoundingClientRect().right + 8 + "px";
+    tip.hidden = false;
+  }
+  control.onmouseenter = control.onfocus = showTip;
+  control.onmouseleave = control.onblur = () => { tip.hidden = true; };
+}
+$("#sidebar").onscroll = () => { tip.hidden = true; };
 
 function render() {
   const hash = location.hash.slice(1);
   const key = Object.hasOwn(pages, hash) ? hash : "overview";
   const [title, subtitle] = pages[key];
-  document.title = title + " · Manufacturing Intelligence";
+  document.title = title + " · Production Dashboard";
   $("#crumb").textContent = $("#title").textContent = title;
   $("#subtitle").textContent = subtitle;
   document.querySelectorAll("nav a").forEach(link => {
@@ -211,6 +249,7 @@ function render() {
       (report.anomaly_detection ? "No eligible records. Excluded: " + fmt(report.anomaly_detection.excluded_records) : "Anomaly detection is unavailable for this batch.") : "";
   $("#notice").hidden = !message;
   $("#notice").classList.toggle("error",failed);
+  $("#notice").classList.toggle("loading",loading);
   $("#notice span").textContent = message;
   $("#retry").hidden = loading;
   if (message) return;
@@ -262,9 +301,22 @@ $("#prev").onclick = () => { page--; eventTable(); };
 $("#next").onclick = () => { page++; eventTable(); };
 $("#retry").onclick = $("#refresh").onclick = refresh;
 $("#menu").onclick = () => menu(true);
-$("#backdrop").onclick = $("#sidebar").onclick = () => menu(false);
-window.addEventListener("keydown", event => { if (event.key === "Escape") menu(false); });
+$("#backdrop").onclick = () => { menu(false); $("#menu").focus(); };
+$("#sidebar").onclick = event => {
+  if (event.target.closest("a")) {
+    tip.hidden = true;
+    if (smallScreen.matches) menu(false);
+  }
+};
+window.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  tip.hidden = true;
+  if ($("#sidebar").classList.contains("open")) {
+    menu(false);
+    $("#menu").focus();
+  }
+});
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0,0); });
 matchMedia("(max-width: 560px)").addEventListener("change",render);
-matchMedia("(max-width: 1080px)").addEventListener("change",() => menu(false));
+smallScreen.addEventListener("change",() => { menu(false); syncSidebar(); });
 refresh();

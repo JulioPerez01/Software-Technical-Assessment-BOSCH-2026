@@ -1,7 +1,7 @@
 # Software Technical-Assessment-BOSCH-2026
 Julio César Pérez Rodríguez
 
-## Manufacturing Intelligence Dashboard
+## Production Dashboard
 
 The dashboard supports dynamic production filters and five detailed analysis views.
 
@@ -77,7 +77,13 @@ python -m src.main
 python -m uvicorn src.api:app --reload
 ```
 
-Open [Manufacturing Intelligence](http://127.0.0.1:8000/). Refresh reads the
+Open [Production Dashboard](http://127.0.0.1:8000/). Use the sidebar button to
+switch between the 240 px navigation panel and a 72 px icon rail. The browser
+remembers this preference when local storage is available. On smaller screens,
+open the menu from the header and close it with Escape or a tap outside.
+[View the compact sidebar](docs/screenshots/compact.png).
+
+Refresh reads the
 current report without retraining the model. Run the batch once after upgrading
 to generate the private `output/results.json.events.json` file. Keep both files
 together outside the frontend directory. They are ignored by Git.
