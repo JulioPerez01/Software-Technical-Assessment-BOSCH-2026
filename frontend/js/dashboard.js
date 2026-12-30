@@ -1,6 +1,7 @@
 import { checkHealth, fetchResults } from "./api.js";
 import { bars, ring, detectionCharts, clearCharts } from "./charts.js";
 import { initProduction, showProduction } from "./production.js";
+import { addHelp } from "./contextual-help.js";
 
 const $ = selector => document.querySelector(selector);
 const pages = {
@@ -9,8 +10,10 @@ const pages = {
   quality: ["Data Quality", "Full batch · Review validation, missing values and coverage before production filters."],
   architecture: ["System Architecture", "Follow a production event from CSV input to the web dashboard."],
   documentation: ["Technical Documentation", "API reference, validation and project limitations."],
+  manual: ["User Manual", "Explore production data and interpret results."],
 };
 const paths = {
+  manual:"M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2 M3 19q0-2 2-2h14 M8 8h7 M8 12h5",
   panel:"M4 3h16q1 0 1 2v14q0 2-1 2H4q-1 0-1-2V5q0-2 1-2z M9 3v18 M17 9l-3 3 3 3",
   grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   pulse:"M2 12h5l3-9 4 18 3-9h5",
@@ -55,7 +58,10 @@ const pageSize = 10;
 function cards(section, items) {
   $("#" + section + " .kpis").replaceChildren(...items.map(([title, value, hint, symbol, color]) => {
     const item = node("article", null, color);
-    const label = node("h2", title);
+    const label = node("h2");
+    const caption = node("span", title);
+    addHelp(caption, section === "quality" && title === "Total Input Records" ? "Batch input" : title);
+    label.append(caption);
     label.append(icon(symbol));
     item.append(label, node("strong", value), node("p", hint));
     return item;
@@ -241,7 +247,7 @@ function render() {
   });
   clearCharts();
   document.querySelectorAll("main section").forEach(section => section.hidden = true);
-  const staticPage = ["documentation","architecture"].includes(key);
+  const staticPage = ["documentation","architecture","manual"].includes(key);
   const message = staticPage ? "" : loading ? "Loading batch results…" :
     failed ? "Unable to load the production report. Check the connection and batch availability." :
     !report?.metrics.total_records ? "No production records are available." :

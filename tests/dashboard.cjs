@@ -145,12 +145,19 @@ async function run() {
     await visible(".flow");
     await page.click('nav a[href="#documentation"]');
     await visible("#endpoints a");
+    async function checkDocumentation(manual) {
+      assert.equal(await text("#title"), manual ? "User Manual" : "Technical Documentation");
+      assert.equal(await page.isVisible("#chapter-index"), manual);
+      assert.equal(await page.isVisible("#endpoints"), !manual);
+    }
+    await checkDocumentation(false);
     for (const [width,height] of [[820,1050],[390,844]]) {
       await page.setViewportSize({width,height});
-      for (const key of ["anomalies","quality","architecture","documentation","overview"]) {
+      for (const key of ["anomalies","quality","architecture","documentation","manual","overview"]) {
         await page.click("#menu");
         await page.click('nav a[href="#'+key+'"]');
         await visible("#"+key);
+        if (key === "documentation" || key === "manual") await checkDocumentation(key === "manual");
         await noOverflow();
       }
       await snapshot(width===390 ? "mobile":"tablet");
@@ -189,6 +196,75 @@ async function run() {
     await page.unroute(path);
     await page.click("#refresh");
     await visible("#ratio");
+    await page.setViewportSize({width:1440,height:1000});
+    await visible("#breakdown tr");
+    const help = page.locator("#help-dialog");
+    const first = page.locator("#overview .kpis .info-button").first();
+    await first.focus();
+    await page.keyboard.press("Enter");
+    await visible("#help-dialog");
+    assert.match(await text("#help-body"), /CSV row/);
+    await page.keyboard.press("Escape");
+    assert(await first.evaluate(button => document.activeElement === button));
+    await first.click();
+    await page.mouse.click(3,3);
+    assert(!await help.isVisible());
+    async function checkHelp() {
+      const count = await page.evaluate(() => {
+        const section = document.querySelector("main section:not([hidden])");
+        const headings = section.querySelectorAll("article h2, .analysis-summary div > span, .flow b");
+        for (const heading of headings) {
+          if (!heading.querySelector(".info-button")) throw Error("No help for " + heading.textContent);
+        }
+        const buttons = [...section.querySelectorAll(".info-button")].filter(b => b.offsetWidth);
+        const dialog = document.querySelector("#help-dialog");
+        for (const button of buttons) {
+          button.click();
+          const expected = button.getAttribute("aria-label").slice(6);
+          if (!dialog.open || dialog.querySelector("h2").textContent !== expected ||
+              dialog.querySelector("p").textContent.length < 20) throw Error(expected);
+          dialog.querySelector("button").click();
+        }
+        return buttons.length;
+      });
+      assert(count > 0);
+    }
+    const before = await text("#overview .kpis");
+    const selection = await text("#selection");
+    for (const view of ["volume","cycles","errors","defects","status"]) {
+      await selectView(view);
+      await checkHelp();
+    }
+    assert.equal(await text("#overview .kpis"),before);
+    assert.equal(await text("#selection"),selection);
+    for (const key of ["anomalies","quality","architecture","documentation"]) {
+      await page.click('nav a[href="#'+key+'"]');
+      await visible("#"+key);
+      await checkHelp();
+    }
+    await page.click('nav a[href="#manual"]');
+    await visible('nav a[href="#manual"][aria-current]');
+    await checkDocumentation(true);
+    for (const language of ["en","es"]) {
+      await page.click('#languages [lang="'+language+'"]');
+      const chapters = page.locator("#chapter-index button");
+      assert.equal(await chapters.count(),12);
+      for (const button of await chapters.all()) {
+        await button.click();
+        assert((await button.innerText()).endsWith(await text("#chapter h3")));
+      }
+    }
+    await page.setViewportSize({width:390,height:844});
+    await page.click("#chapter-index li:first-child button");
+    assert.equal(await text("#chapter h3"),"Vista general del dashboard");
+    await noOverflow();
+    await page.click("#menu");
+    await page.click('nav a[href="#overview"]');
+    await first.click();
+    await visible("#help-dialog");
+    assert(await help.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetWidth < innerWidth));
+    await help.locator("button").click();
+    console.log("Verified contextual help, keyboard focus, mobile dialog and both manual languages.");
     assert.deepEqual(errors.filter(message => !message.includes("503 (Service Unavailable)")), []);
     console.log("Verified loading, 503, empty report, null metrics and retry.");
   } finally {

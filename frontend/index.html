@@ -16,6 +16,7 @@
   <link rel="icon" href="/static/mark.svg">
   <link rel="preload" as="font" href="/static/vendor/inter.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/styles.css">
+  <link rel="stylesheet" href="/static/css/help.css">
   <script defer src="/static/vendor/chart.umd.js"></script>
   <script type="module" src="/static/js/dashboard.js"></script>
 </head>
@@ -33,6 +34,7 @@
       <p>Project</p>
       <a href="#architecture"><i data-icon="flow"></i>System Architecture</a>
       <a href="#documentation"><i data-icon="book"></i>Technical Documentation</a>
+      <a href="#manual"><i data-icon="manual"></i>User Manual</a>
     </nav>
     <div id="shortcuts" class="mt-auto pt-4">
       <a href="/docs" target="_blank" rel="noopener"><i data-icon="code"></i>Swagger UI<i data-icon="external"></i></a>
@@ -63,7 +65,7 @@
             <div id="status-picker"></div>
           </div>
           <div class="panel-top">
-            <span id="selection" role="status"></span>
+            <div><span id="selection" role="status"></span><span id="filter-help"></span></div>
             <div class="flex gap-2">
               <button type="button" class="button" id="reset-filters">Reset Filters</button>
               <button type="submit" class="button" id="apply">Apply Filters</button>
@@ -146,6 +148,21 @@
           </ol>
         </article>
       </section>
+      <section id="manual" hidden>
+        <article>
+          <div class="panel-top">
+            <h2>Contents</h2>
+            <div id="languages" role="group" aria-label="Manual language">
+              <button lang="en" aria-pressed="true">English</button>
+              <button lang="es" aria-pressed="false">Español</button>
+            </div>
+          </div>
+          <div class="guide">
+            <ol id="chapter-index"></ol>
+            <div id="chapter" tabindex="-1"></div>
+          </div>
+        </article>
+      </section>
       <section id="documentation" hidden>
         <article><h2>Production Dashboard</h2><p>Explore production counts, review data quality and inspect unusual machine behavior in the latest CSV batch.</p>
           <div class="flex flex-wrap gap-3 mt-5"><a class="button" href="/docs">Swagger UI ↗</a><a class="button" href="/redoc">ReDoc ↗</a><a id="repo" class="button">GitHub repository ↗</a></div>
@@ -156,5 +173,12 @@
       </section>
     </main>
   </div>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="panel-top">
+      <h2 id="help-title"></h2>
+      <button type="button" aria-label="Close explanation" autofocus>×</button>
+    </div>
+    <div id="help-body"></div>
+  </dialog>
 </body>
 </html>

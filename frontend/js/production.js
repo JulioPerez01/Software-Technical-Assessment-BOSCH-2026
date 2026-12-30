@@ -1,6 +1,7 @@
 // Production selection is independent of the full-batch model and quality views.
 import { fetchAnalytics, fetchOptions } from "./api.js";
 import { detailPlot, removeDetailCharts } from "./charts.js";
+import { addHelp } from "./contextual-help.js";
 
 const $ = selector => document.querySelector(selector);
 const form = $("#filters");
@@ -154,7 +155,7 @@ $("#views").onclick = event => {
   showProduction();
 };
 
-function table(title, headers, rows) {
+function table(title, headers, rows, topic = title) {
   const card = make("article",null,"table-panel");
   const scroll = make("div",null,"scroll");
   const el = make("table");
@@ -170,7 +171,9 @@ function table(title, headers, rows) {
     }
   });
   scroll.append(el);
-  card.append(make("h2",title,"panel-top"),scroll);
+  const heading = make("h2",title,"panel-top");
+  addHelp(heading, topic);
+  card.append(heading,scroll);
   detail.append(card);
 }
 
@@ -184,7 +187,9 @@ function plot(id, title, names, datasets, mode) {
     canvas.setAttribute("aria-label",title);
     canvas.setAttribute("role","img");
     wrap.append(canvas);
-    card.append(make("h2",title),wrap);
+    const heading = make("h2",title);
+    addHelp(heading);
+    card.append(heading,wrap);
     detail.append(card);
   }
   detailPlot(id, names.map(label), datasets, mode);
@@ -194,7 +199,9 @@ function summary(items, note) {
   const card = make("article",null,"analysis-summary");
   for (const [title,value] of items) {
     const item = make("div");
-    item.append(make("span",title),make("strong",value));
+    const heading = make("span",title);
+    addHelp(heading);
+    item.append(heading,make("strong",value));
     card.append(item);
   }
   card.append(make("p",note));
@@ -211,7 +218,11 @@ function statusView() {
   ],"Each affected event counts once. Missing downtime durations are allowed and excluded from numeric issues. Critical validation errors may also involve identifiers or timestamps.");
   plot("status-chart","Production Status Distribution",status.map(s=>s.status),
     [{label:"Events",data:status.map(s=>s.records)}],"donut");
-  table("Status Summary",["Status","Records","Share"],status.map(s=>[s.status,format(s.records),percent(s.percentage)]));
+  table("Status Summary",["Status","Records","Share"],status.map(s => {
+    const category = make("span", s.status);
+    addHelp(category);
+    return [category, format(s.records), percent(s.percentage)];
+  }));
 }
 
 function breakdowns() {
@@ -260,7 +271,7 @@ function groupTable(name, groups, both = false) {
     };
     return [...ids,...cells[view]];
   });
-  table(name,[...headers,...columns[view]],rows);
+  table(name,[...headers,...columns[view]],rows,view + "/" + name);
 }
 
 function analysis() {
