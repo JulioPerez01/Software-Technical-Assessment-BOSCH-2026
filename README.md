@@ -9,6 +9,24 @@ The dashboard supports dynamic production filters and five detailed analysis vie
 
 [Anomaly detection](docs/screenshots/anomalies.png) · [Tablet](docs/screenshots/tablet.png) · [Mobile](docs/screenshots/mobile.png)
 
+## Contextual Help and User Manual
+
+Select the **i** beside a metric, chart, table or processing step to see its
+meaning, calculation and scope in English. Use Tab and Enter or Space to open
+the explanation. Press Escape, click outside or use the close button to return.
+
+Open **User Manual** from the sidebar. Its
+12-topic index covers filters, production analysis, data quality, model results,
+FAQs and limitations. Switch between English and Español without losing your
+chapter. The language selector applies only to the manual.
+
+Production filters update the overview. Quality and model results always refer
+to the full batch. The anomaly table has its own machine selector. Opening help
+does not request data, apply filters or train a model.
+
+See the [Spanish user guide](DOCUMENTACION.md). Run `npm.cmd run test:ui` with
+the local server running to check the dialogs and both manual languages.
+
 ## Problem Description
 
 Production teams need to summarize CSV records and identify unusual observations.
@@ -95,6 +113,7 @@ together outside the frontend directory. They are ignored by Git.
 | Data Quality | Validation rules, affected source rows, missing fields, metric coverage and exclusions |
 | System Architecture | Processing, analytics, model and API responsibilities |
 | Technical Documentation | Endpoint directory, Swagger UI, repository, tests and limitations |
+| User Manual | Bilingual guide to filters, metrics, charts and interpretation |
 
 ### Dynamic filtering
 
