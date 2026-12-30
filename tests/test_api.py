@@ -151,6 +151,33 @@ def test_inconsistent_anomaly_counts(client, path):
     assert client.get("/api/v1/anomalies").status_code == 503
 
 
+def test_dashboard_without_batch(client, path):
+    path.unlink()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Production Overview" in response.text
+    assert "/static/js/dashboard.js" in response.text
+    assert client.get("/api/v1/results").status_code == 503
+    assert client.get("/static/output/results.json").status_code == 404
+
+
+@pytest.mark.parametrize("asset,kind", [
+    ("css/styles.css", "text/css"),
+    ("js/api.js", "javascript"),
+    ("js/charts.js", "javascript"),
+    ("js/dashboard.js", "javascript"),
+    ("vendor/chart.umd.js", "javascript"),
+    ("vendor/inter.woff2", "woff2"),
+    ("mark.svg", "image/svg+xml"),
+])
+def test_public_assets(client, asset, kind):
+    response = client.get("/static/" + asset)
+    assert response.status_code == 200
+    assert kind in response.headers["content-type"]
+    assert response.content
+
+
 def test_unknown_endpoint(client):
     assert client.get("/api/v1/unknown").status_code == 404
 

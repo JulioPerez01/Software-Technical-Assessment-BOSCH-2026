@@ -6,7 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from .schemas import (
@@ -15,6 +16,7 @@ from .schemas import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "frontend"
 REPORT_UNAVAILABLE = "Production report is unavailable."
 INTERNAL_ERROR = "Internal server error."
 
@@ -93,6 +95,12 @@ def create_app(results_path: str | Path | None = None) -> FastAPI:
         """Check HTTP service availability independently of the batch report."""
         return HealthResponse(status="ok")
 
+    @app.get("/", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        """Serve the dashboard independently of batch availability."""
+        return FileResponse(FRONTEND / "index.html")
+
+    app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
     app.include_router(router)
     return app
 

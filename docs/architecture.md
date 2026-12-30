@@ -14,7 +14,8 @@ flowchart TD
     Processing -->|Quality report| Pipeline
     Pipeline -->|Atomic replacement| JSON["output/results.json"]
     Server["Uvicorn"] --> API["src.api:app"]
-    Client["HTTP client"] -->|GET| API
+    Client["Dashboard · Fetch API"] -->|GET health and results| API
+    API -->|HTML and static assets| Client
     JSON -->|Read one snapshot| API
     API --> Contract["schemas.py · Pydantic"]
     Contract -->|Public JSON| Client
@@ -32,6 +33,32 @@ one snapshot in a synchronous FastAPI dependency. It never opens the CSV,
 imports the batch pipeline or trains a model. The next request sees a replaced
 report without restarting the service. A single results request keeps all
 sections on the same snapshot across batch refreshes.
+
+## Frontend architecture
+
+FastAPI serves `frontend/index.html` at `/` and mounts only the frontend
+directory at `/static`. The report, CSV and Python source live outside that
+mount. Hash navigation switches between five sections without another server
+request. Architecture and documentation remain usable if a batch is missing.
+
+- `js/api.js` fetches `/health` and `/api/v1/results` from the same origin,
+  checks HTTP and JSON responses and times out stalled requests. The dedicated
+  metric, machine, quality and anomaly routes are linked in the documentation.
+- `js/dashboard.js` formats backend values, renders text safely, controls the
+  mobile menu and handles retry. Machine filtering, score sorting and ten-row
+  pagination apply to the anomaly table. Summary charts show the full batch.
+- `js/charts.js` creates and destroys Chart.js instances when views change.
+  Production bars turn horizontal on phones. The scatter plot uses the two
+  server-provided classes. The histogram groups signed scores into intervals
+  of 0.025 anchored at zero for display. It does not change model predictions.
+- `npm ci` and `npm run build` compile Tailwind from `frontend/css/input.css`
+  and copy the pinned chart library, font and licenses into local assets.
+
+The backend owns all five metrics. Missing values display as unavailable.
+The interface shows measurement coverage and warns when defect totals and
+rates are lower bounds. The API indicator measures server availability only.
+For screenshots see the [overview](screenshots/overview.png) and
+[anomaly charts](screenshots/anomalies.png).
 
 ## Running the service
 
@@ -92,11 +119,14 @@ The API reads the whole file per request and does not assess report age.
 Reports from earlier batches without anomaly results still serve the original
 routes. The anomaly endpoint returns 503 until a new batch is generated.
 The full snapshot now includes scatter points, increasing response size.
-There is no authentication or frontend in this phase.
+The dashboard uses manual refresh and has no authentication in this phase.
 
 ## Verification
 
-Run `python -m pytest -q`. FastAPI TestClient uses HTTPX against the ASGI
+Open [the dashboard](http://127.0.0.1:8000/) and run `npm run test:ui`
+with Chrome installed and the service running to check layouts and interactions.
+The separate Python suite can run offline with `python -m pytest -q`.
+FastAPI TestClient uses HTTPX against the ASGI
 application with temporary pipeline reports. Tests compare analytics and API
 responses, verify public fields, null handling, error sanitization, refreshed
 files and OpenAPI contracts. No external server is needed.
