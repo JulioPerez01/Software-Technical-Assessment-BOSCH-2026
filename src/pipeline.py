@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+from .advanced_analytics import event_path, serialize_events
 from .analytics import calculate_metrics, metric_coverage
 from .anomaly_detection import detect_anomalies
 from .processing import DEFAULT_CSV, process_data
@@ -27,7 +28,17 @@ def run_pipeline(
         "anomaly_detection": detect_anomalies(data),
     }
     payload = json.dumps(results, indent=2, allow_nan=False) + "\n"
+    private = event_path(target)
+    if private.resolve() == Path(csv_path).resolve():
+        raise ValueError("Event file must not overwrite the source CSV")
     target.parent.mkdir(parents=True, exist_ok=True)
+    _publish(private, serialize_events(data, quality, payload))
+    _publish(target, payload)
+    return results
+
+
+def _publish(target: Path, payload: str) -> None:
+    """Replace each file atomically. Readers verify the pair before use."""
     stream = NamedTemporaryFile(
         mode="w", encoding="utf-8", newline="\n", dir=target.parent, delete=False
     )
@@ -38,4 +49,3 @@ def run_pipeline(
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
-    return results

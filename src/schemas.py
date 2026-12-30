@@ -1,6 +1,7 @@
 """Public contracts for the read-only manufacturing API."""
 
 from collections import Counter
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
@@ -47,6 +48,63 @@ class MetricCoverage(PublicModel):
         description="Unknown counts limit the reported defect sum and error percentage."
     )
     records_with_errors: NonNegativeInt = Field(description="Rows with Defect Count > 0.")
+
+
+class FilterOptions(PublicModel):
+    machines: list[str]
+    products: list[str]
+    production_statuses: list[str]
+    min_timestamp: datetime | None
+    max_timestamp: datetime | None
+
+
+class StatusSummary(PublicModel):
+    status: str
+    records: NonNegativeInt
+    percentage: float | None
+
+
+class CycleSummary(PublicModel):
+    active_average_cycle_time: float | None
+    active_cycle_records: NonNegativeInt
+
+
+class GroupSummary(CycleSummary):
+    records: NonNegativeInt
+    production_share: float | None
+    total_defects: NonNegativeInt | None
+    defect_share: float | None
+    records_with_errors: NonNegativeInt
+    known_defect_records: NonNegativeInt
+    unknown_defect_records: NonNegativeInt
+    error_percentage: float | None
+
+
+class MachineProductSummary(GroupSummary):
+    machine_id: str
+    product_id: str
+
+
+class ParetoPoint(PublicModel):
+    machine_id: str
+    defects: NonNegativeInt
+    cumulative_percentage: float | None
+
+
+class AnalyticsResponse(CycleSummary):
+    metrics: MetricsResponse
+    metric_coverage: MetricCoverage
+    known_defect_records: NonNegativeInt
+    statuses: list[StatusSummary]
+    numeric_issue_records: NonNegativeInt
+    numeric_issue_percentage: float | None
+    missing_downtime_cycles: NonNegativeInt
+    quality_error_percentage: float | None
+    undated_records: NonNegativeInt
+    by_machine: dict[str, GroupSummary]
+    by_product: dict[str, GroupSummary]
+    by_machine_product: list[MachineProductSummary]
+    pareto: list[ParetoPoint]
 
 
 class QualityReport(PublicModel):

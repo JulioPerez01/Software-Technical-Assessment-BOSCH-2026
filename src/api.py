@@ -1,20 +1,25 @@
 """Serve the latest validated batch report without loading the analytics stack."""
 
 import os
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from .advanced_analytics import calculate_analytics, filter_events, filter_options, load_events
 from .schemas import (
+    AnalyticsResponse, FilterOptions,
     AnomalyResponse, DataQualityResponse, ErrorResponse, HealthResponse, MachineProductionResponse,
     MetricsResponse, ResultsResponse,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "frontend"
 REPORT_UNAVAILABLE = "Production report is unavailable."
 INTERNAL_ERROR = "Internal server error."
 
@@ -32,6 +37,42 @@ router = APIRouter(
     prefix="/api/v1",
     responses={503: {"model": ErrorResponse, "description": REPORT_UNAVAILABLE}},
 )
+
+
+def batch_events(request: Request):
+    """Read cached private events only when they match the published report."""
+    try:
+        return load_events(request.app.state.results_path)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise HTTPException(status_code=503, detail="Analytics snapshot unavailable.") from exc
+
+
+@router.get("/filter-options", tags=["Production"], summary="List observed filter values")
+def options(events=Depends(batch_events)) -> FilterOptions:
+    """Return observed groups and timestamp bounds in source time."""
+    values = filter_options(events)
+    for key in ("min_timestamp", "max_timestamp"):
+        if values[key]:
+            values[key] = datetime.fromisoformat(values[key])
+    return FilterOptions(**values)
+
+
+@router.get("/analytics", tags=["Production"], summary="Analyze a production selection",
+            responses={422: {"model": ErrorResponse, "description": "Invalid date range or parameter"}})
+def analytics(
+    machine_id: Annotated[list[str] | None, Query(description="Repeat for multiple machines")] = None,
+    product_id: Annotated[list[str] | None, Query(description="Repeat for multiple products")] = None,
+    production_status: Annotated[list[str] | None, Query(description="Repeat for multiple statuses")] = None,
+    date_from: Annotated[date | None, Query(description="Inclusive first calendar day")] = None,
+    date_to: Annotated[date | None, Query(description="Inclusive last calendar day")] = None,
+    events=Depends(batch_events),
+) -> AnalyticsResponse:
+    """Combine fields with AND and repeated values with OR. Empty selections have null rates."""
+    try:
+        selected = filter_events(events, machine_id, product_id, production_status, date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid date range.") from exc
+    return AnalyticsResponse(**calculate_analytics(selected))
 
 
 @router.get("/metrics", tags=["Production"], summary="Get production metrics")
@@ -93,6 +134,12 @@ def create_app(results_path: str | Path | None = None) -> FastAPI:
         """Check HTTP service availability independently of the batch report."""
         return HealthResponse(status="ok")
 
+    @app.get("/", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        """Serve the dashboard independently of batch availability."""
+        return FileResponse(FRONTEND / "index.html")
+
+    app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
     app.include_router(router)
     return app
 

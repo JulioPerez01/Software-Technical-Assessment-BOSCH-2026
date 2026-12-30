@@ -1,28 +1,32 @@
 # Software Technical-Assessment-BOSCH-2026
 Julio César Pérez Rodríguez
 
-## Manufacturing Intelligence Dashboard
+## Production Dashboard
 
-**Phase 6** adds machine-specific Isolation Forest analysis to the batch and REST API.
+The dashboard supports dynamic production filters and five detailed analysis views.
+
+![Production Overview with batch metrics, machine counts and anomaly rate](docs/screenshots/overview.png)
+
+[Anomaly detection](docs/screenshots/anomalies.png) · [Tablet](docs/screenshots/tablet.png) · [Mobile](docs/screenshots/mobile.png)
 
 ## Problem Description
 
 Production teams need to summarize CSV records and identify unusual observations.
-The dashboard will report the total input record count, average cycle time,
+The dashboard reports the total input record count, average cycle time,
 total defects (sum of Defect Count), production count by machine, and the
 percentage of records with errors.
 
 ## Solution Architecture
 
 The Python pipeline validates the CSV, calculates metrics, fits the models and writes a JSON
-report. FastAPI reads the latest file and validates it with Pydantic on each
-data request. See the [architecture diagram](docs/architecture.md).
+report and a private event projection. FastAPI serves batch results and computes
+filtered summaries from cached events. See the [architecture diagram](docs/architecture.md).
 
 ## Technologies Used
 
 - Python, Pandas, and scikit-learn (Isolation Forest) for data processing and analysis.
 - FastAPI, Uvicorn, and Pydantic for HTTP services and response validation.
-- HTML5, JavaScript (Fetch API), Tailwind CSS, and Chart.js for the planned frontend.
+- HTML5, JavaScript (Fetch API), Tailwind CSS, and Chart.js for the dashboard.
 - CSV and JSON for storage, Pytest and HTTPX for testing, and Git for version control.
 - Render is a future deployment target.
 
@@ -39,8 +43,9 @@ python -m pip install -r requirements.txt
 ```
 
 If activation is restricted, run `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`
-directly after creating the environment. Frontend dependencies will be configured
-when dashboard development begins.
+directly after creating the environment. The compiled CSS, Chart.js and Inter
+font are included in the project. Running the dashboard requires only Python
+and the installed Python dependencies.
 
 ## Run Instructions
 
@@ -62,6 +67,79 @@ python -c "import json, pathlib; from src.processing import process_data; data, 
 See [data processing](docs/data_processing.md) for the Python interface,
 validation rules and interpretation of the report.
 
+## Dashboard
+
+With the virtual environment activated, run these commands from the repository root.
+The batch is required on a fresh checkout because generated reports are ignored by Git.
+
+```powershell
+python -m src.main
+python -m uvicorn src.api:app --reload
+```
+
+Open [Production Dashboard](http://127.0.0.1:8000/). Use the sidebar button to
+switch between the 240 px navigation panel and a 72 px icon rail. The browser
+remembers this preference when local storage is available. On smaller screens,
+open the menu from the header and close it with Escape or a tap outside.
+[View the compact sidebar](docs/screenshots/compact.png).
+
+Refresh reads the
+current report without retraining the model. Run the batch once after upgrading
+to generate the private `output/results.json.events.json` file. Keep both files
+together outside the frontend directory. They are ignored by Git.
+
+| View | What to explore |
+|---|---|
+| Production Overview | Filtered KPIs, five analysis views and links to full-batch anomaly review |
+| Anomaly Detection | Machine counts, scatter plot, score histogram and a filterable, sortable, paginated table |
+| Data Quality | Validation rules, affected source rows, missing fields, metric coverage and exclusions |
+| System Architecture | Processing, analytics, model and API responsibilities |
+| Technical Documentation | Endpoint directory, Swagger UI, repository, tests and limitations |
+
+### Dynamic filtering
+
+In Production Overview, select machines, products, dates and statuses, then
+choose **Apply Filters**. Multiple choices within one field are alternatives.
+Different fields must all match. Both date bounds include the entire day in
+source time. A date filter excludes undated records, even when both dates
+span the whole batch. **Reset Filters** restores all events including the two
+unparseable timestamps in the supplied batch. The full-batch anomaly and data
+quality pages are independent of these controls.
+
+### Advanced production analytics
+
+| View | Definitions and displays |
+|---|---|
+| Production Status | Status count / selected events, including an Unknown category. Numeric issues count each affected row once. An allowed missing downtime cycle is shown separately. |
+| Cycle Time Analysis | The assessment mean includes nonnegative downtime cycles. The active mean uses individual nonnegative Completed and Rejected durations. Tables include sample sizes. |
+| Defect Analysis | Sum of valid nonnegative counts. Defect distribution is group defects / selected known defects. The Pareto line accumulates this share in descending order. |
+| Production Volume | Every row is one event. Group share is group events / selected events. The matrix preserves unassigned machines and unknown products. |
+| Error Rate Analysis | Rows with positive defect counts / all rows in the same group. The heatmap includes group sizes. Unknown counts make the confirmed rate a lower bound. |
+
+All percentages multiply the corresponding fraction by 100. Data quality error
+percentage uses rows with critical validation failures / selected events.
+Anomaly percentage uses statistically flagged events / evaluated events across
+the full batch. Neither changes the definition of a production error.
+
+For the original batch the active mean is 60.64558403361344 across 2,380 cycles,
+compared with the assessment mean of 57.87349238171611 across 2,494 values.
+Ten rows (0.40%) have numeric issues and 11 (0.44%) have critical validation
+failures. These sets overlap. [View cycle analysis](docs/screenshots/cycles.png).
+
+### Rebuilding frontend assets
+
+Only UI development needs Node.js and npm. From the project root run:
+
+```powershell
+npm ci
+npm run build
+```
+
+The lockfile pins the toolchain. Edit `frontend/css/input.css`, then rebuild
+after CSS or Tailwind class changes. Keep the generated `frontend/css/styles.css`
+and `frontend/vendor/` files together with their license notices. FastAPI serves
+the assets without a separate Node.js server.
+
 ## REST API
 
 Generate the report with `python -m src.main` if needed. From the repository
@@ -81,6 +159,8 @@ or the [OpenAPI specification](http://127.0.0.1:8000/openapi.json).
 | Method | Path | Response |
 |---|---|---|
 | GET | /health | Service liveness, even without a report |
+| GET | /api/v1/filter-options | Observed machine, product and status choices plus timestamp bounds |
+| GET | /api/v1/analytics | Filtered metrics, coverage, status counts, group summaries and Pareto data |
 | GET | /api/v1/metrics | Five production metrics |
 | GET | /api/v1/machines | Event counts including unassigned records |
 | GET | /api/v1/data-quality | Quality findings and metric coverage |
@@ -92,6 +172,8 @@ Example requests from a second PowerShell terminal:
 ```powershell
 curl.exe http://127.0.0.1:8000/health
 curl.exe http://127.0.0.1:8000/api/v1/metrics
+curl.exe http://127.0.0.1:8000/api/v1/filter-options
+curl.exe "http://127.0.0.1:8000/api/v1/analytics?machine_id=MC-001&machine_id=MC-002&product_id=PRD-001&date_from=2026-11-02&date_to=2026-11-07&production_status=Completed"
 ```
 
 Health returns `{"status":"ok"}`. The supplied batch returns these metrics:
@@ -150,7 +232,9 @@ See [model design and results](docs/anomaly_detection.md).
 
 Run `python -m pytest -q` from the repository root. Processing tests cover
 file handling, normalization, validation, traceability and the original sample.
-Phase 6 passed 76 tests covering processing, analytics, anomaly detection and the API.
+The expanded suite passed 96 tests covering processing, analytics, anomaly detection,
+API contracts, root HTML, public assets, combined filters, inclusive dates,
+group denominators, invalid values, empty selections and snapshot consistency.
 FastAPI TestClient and HTTPX exercise isolated report files without Uvicorn.
 They verify analytics consistency, response filtering, nulls, errors and docs.
 If the Windows temporary folder is restricted, use a dedicated test directory:
@@ -159,12 +243,24 @@ If the Windows temporary folder is restricted, use a dedicated test directory:
 python -m pytest -v --tb=short --basetemp=".pytest_tmp_$(Get-Random)" -p no:cacheprovider
 ```
 
+### Browser checks
+
+With the server running locally and npm dependencies installed, use
+`npm run test:ui` to repeat the browser checks in installed Chrome. Override
+`DASHBOARD_URL` for another local port or set `BROWSER_CHANNEL=msedge` for Edge.
+The Chrome run covered 1440×1000, 820×1050 and 390×844 viewports, charts,
+navigation, sorting, filtering, pagination, console errors, null values,
+loading, unavailable reports and retry. Mobile tables scroll horizontally.
+
 ## Known Limitations
 
 Cycle time and temperature units still require confirmation. Machine counts
 describe events, with no verified conversion to physical units. The service
-reads the entire report per data request and does not check report age.
-Authentication, frontend and deployment are outside this phase.
+reads the full report on batch routes. Dynamic analytics caches the event
+projection per worker and computes summaries per selection. It targets batches
+that fit in memory. A missing or mismatched pair disables dynamic analytics.
+The dashboard displays a batch snapshot and refreshes on demand. Authentication
+and deployment are outside this phase.
 
 ## AI Tools Used and Their Purpose
 
