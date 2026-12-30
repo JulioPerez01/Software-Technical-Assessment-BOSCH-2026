@@ -126,8 +126,33 @@ def test_unexpected_error_is_sanitized(client):
     assert response.json() == {"detail": "Internal server error."}
 
 
+def test_batch_anomalies_are_served_without_training(client, sample, monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("No fitting during HTTP requests")
+
+    monkeypatch.setattr("src.anomaly_detection.IsolationForest.fit", fail)
+    response = client.get("/api/v1/anomalies")
+    assert response.status_code == 200
+    assert response.json() == sample["anomaly_detection"]
+    assert response.json() == client.get("/api/v1/results").json()["anomaly_detection"]
+
+
+def test_legacy_report_preserves_existing_routes(client, sample, path):
+    legacy = {key: value for key, value in sample.items() if key != "anomaly_detection"}
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    assert client.get("/api/v1/results").json() == legacy
+    assert client.get("/api/v1/anomalies").status_code == 503
+
+
+def test_inconsistent_anomaly_counts(client, path):
+    report = json.loads(path.read_bytes())
+    report["anomaly_detection"]["normal_records"] += 1
+    path.write_text(json.dumps(report), encoding="utf-8")
+    assert client.get("/api/v1/anomalies").status_code == 503
+
+
 def test_unknown_endpoint(client):
-    assert client.get("/api/v1/anomalies").status_code == 404
+    assert client.get("/api/v1/unknown").status_code == 404
 
 
 def test_documentation_and_response_models(client):
@@ -142,6 +167,7 @@ def test_documentation_and_response_models(client):
         "/api/v1/machines": "MachineProductionResponse",
         "/api/v1/data-quality": "DataQualityResponse",
         "/api/v1/results": "ResultsResponse",
+        "/api/v1/anomalies": "AnomalyResponse",
     }
     for path, model in models.items():
         responses = spec["paths"][path]["get"]["responses"]
