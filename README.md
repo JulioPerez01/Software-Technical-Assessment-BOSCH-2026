@@ -3,7 +3,7 @@ Julio César Pérez Rodríguez
 
 ## Manufacturing Intelligence Dashboard
 
-**Phase 4** implements the CSV processing and analytics command-line pipeline.
+**Phase 5** exposes the batch analytics report through a read-only REST API.
 
 ## Problem Description
 
@@ -15,8 +15,8 @@ percentage of records with errors.
 ## Solution Architecture
 
 The Python pipeline validates the CSV, calculates metrics and writes a JSON
-report. Anomaly detection is planned. FastAPI will expose the report through REST endpoints
-and serve the dashboard. See the [architecture diagram](docs/architecture.md).
+report. FastAPI reads the latest file and validates it with Pydantic on each
+data request. See the [architecture diagram](docs/architecture.md).
 
 ## Technologies Used
 
@@ -62,6 +62,57 @@ python -c "import json, pathlib; from src.processing import process_data; data, 
 See [data processing](docs/data_processing.md) for the Python interface,
 validation rules and interpretation of the report.
 
+## REST API
+
+Generate the report with `python -m src.main` if needed. From the repository
+root, start the service using the activated environment.
+
+```powershell
+python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+Set `$env:RESULTS_PATH = "output/custom.json"` before startup to select a
+different report. Relative paths resolve from the project root. The API
+does not run the pipeline. Refresh the file by running the batch separately.
+
+Open [Swagger UI](http://127.0.0.1:8000/docs), [ReDoc](http://127.0.0.1:8000/redoc)
+or the [OpenAPI specification](http://127.0.0.1:8000/openapi.json).
+
+| Method | Path | Response |
+|---|---|---|
+| GET | /health | Service liveness, even without a report |
+| GET | /api/v1/metrics | Five production metrics |
+| GET | /api/v1/machines | Event counts including unassigned records |
+| GET | /api/v1/data-quality | Quality findings and metric coverage |
+| GET | /api/v1/results | All three sections of the public report |
+
+Example requests from a second PowerShell terminal:
+
+```powershell
+curl.exe http://127.0.0.1:8000/health
+curl.exe http://127.0.0.1:8000/api/v1/metrics
+```
+
+Health returns `{"status":"ok"}`. The supplied batch returns these metrics:
+
+```json
+{
+  "total_records": 2500,
+  "average_cycle_time": 57.87349238171611,
+  "total_defects": 383,
+  "production_count_by_machine": {
+    "MC-001": 312, "MC-002": 313, "MC-003": 313, "MC-004": 313,
+    "MC-005": 310, "MC-006": 312, "MC-007": 312, "MC-008": 313,
+    "unassigned": 2
+  },
+  "error_percentage": 9.36
+}
+```
+
+Missing or invalid reports return HTTP 503 with
+`{"detail":"Production report is unavailable."}`. Unknown routes return 404.
+Unavailable metrics remain null. See the quality endpoint for coverage.
+
 ## Sample Results
 
 | Metric | Formula | Sample result |
@@ -84,16 +135,24 @@ All 2,500 sample records were retained. Of these, 2,476 had no issues,
 
 Run `python -m pytest -q` from the repository root. Processing tests cover
 file handling, normalization, validation, traceability and the original sample.
-The Phase 4 run passed 36 tests, including metric edge cases, command-line
-paths, repeatable JSON and independent checks against the source CSV.
+Phase 5 passed 67 tests, including the 36 existing checks and 31 API cases.
+FastAPI TestClient and HTTPX exercise isolated report files without Uvicorn.
+They verify analytics consistency, response filtering, nulls, errors and docs.
+If the Windows temporary folder is restricted, use a dedicated test directory:
+
+```powershell
+python -m pytest -v --tb=short --basetemp=".pytest_tmp_$(Get-Random)" -p no:cacheprovider
+```
 
 ## Known Limitations
 
 Cycle time and temperature units still require confirmation. Machine counts
-describe events, with no verified conversion to physical units. Modeling,
-API, frontend and deployment remain pending.
+describe events, with no verified conversion to physical units. The service
+reads the entire report per data request and does not check report age.
+Authentication, modeling, frontend and deployment are outside this phase.
 
 ## AI Tools Used and Their Purpose
 
 OpenAI Codex assisted with repository inspection, project scaffolding,
-dependency selection, documentation, CSV processing, analytics and automated tests.
+dependency selection, documentation, CSV processing, analytics, API development
+and automated tests.
