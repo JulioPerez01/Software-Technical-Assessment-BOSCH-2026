@@ -1,61 +1,94 @@
-# Arquitectura de Manufacturing Intelligence Dashboard
+# Manufacturing Intelligence Dashboard architecture
 
-La fase 1 define las responsabilidades de cada módulo. El diagrama muestra el flujo previsto.
+## Batch and HTTP boundaries
 
 ```mermaid
 flowchart TD
-    CSV["data/sample_data.csv"] --> Processing["processing.py"]
-    Pipeline["pipeline.py"] -. coordina .-> Processing
-    Processing -->|Registros validados| Analytics["analytics.py"]
-    Processing -->|Registros validados| Detection["anomaly_detection.py"]
-    Analytics -->|Métricas| Pipeline
-    Detection -->|Registros señalados| Pipeline
-    Pipeline -->|Escritura| JSON["output/results.json"]
-    JSON -->|Lectura| API["api.py · FastAPI"]
-    Main["main.py · Punto de entrada de Uvicorn"] --> API
-    Schemas["schemas.py · Pydantic"] -->|Validación de respuestas| API
-    API -->|HTML, CSS y JavaScript| Browser["Navegador"]
-    Browser -->|Fetch mediante api.js| API
-    API -->|Respuesta JSON| Dashboard["dashboard.js"]
-    Dashboard --> Charts["charts.js · Chart.js"]
+    CLI["python -m src.main"] --> Pipeline["pipeline.py"]
+    Pipeline --> Processing["processing.py"]
+    CSV["data/sample_data.csv"] --> Processing
+    Processing -->|Typed records and quality| Analytics["analytics.py"]
+    Analytics -->|Metrics and coverage| Pipeline
+    Processing -->|Quality report| Pipeline
+    Pipeline -->|Atomic replacement| JSON["output/results.json"]
+    Server["Uvicorn"] --> API["src.api:app"]
+    Client["HTTP client"] -->|GET| API
+    JSON -->|Read one snapshot| API
+    API --> Contract["schemas.py · Pydantic"]
+    Contract -->|Public JSON| Client
 ```
 
-## Procesamiento por lotes
+The CLI runs the batch. Processing preserves source row numbers and validation
+issues. Analytics computes the five metrics and their coverage. The operational
+error criterion is `Defect Count > 0`. See [analytics](analytics.md) for denominators
+and [processing](data_processing.md) for field eligibility.
 
-El flujo de procesamiento cargará el CSV mediante `processing.py` y enviará
-los registros validados a dos módulos independientes. Antes de limpiar los datos,
-guardará el número original de filas para poder medir el volumen de entrada.
+Uvicorn loads the ASGI app independently. Each data request reads and validates
+one snapshot in a synchronous FastAPI dependency. It never opens the CSV,
+imports the batch pipeline or trains a model. The next request sees a replaced
+report without restarting the service. A single results request keeps all
+sections on the same snapshot across batch refreshes.
 
-- `analytics.py` calculará el número de registros de entrada, el tiempo de ciclo
-  promedio, la suma de `Defect Count`, el conteo de producción por máquina y el
-  porcentaje de registros con errores.
-- `anomaly_detection.py` preparará las variables y usará Isolation Forest para
-  identificar observaciones inusuales. Las alertas del modelo se mantendrán
-  separadas de los errores registrados.
+## Running the service
 
-El flujo combinará ambos resultados en `output/results.json` y actualizará
-el archivo con cada ejecución por lotes. Así, el entrenamiento del modelo
-será independiente de las solicitudes HTTP.
+From the repository root with the virtual environment activated, run the
+batch when a new report is needed, then start the service.
 
-## Aplicación web
+```powershell
+python -m src.main
+python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
 
-Uvicorn cargará la aplicación mediante `main.py`. FastAPI servirá la interfaz
-web y los endpoints REST desde el mismo origen. Los endpoints leerán el
-informe más reciente y validarán las respuestas con los esquemas de `schemas.py`.
+The factory argument `create_app(results_path=...)` takes precedence over
+`RESULTS_PATH`, which defaults to `output/results.json`. Relative paths resolve
+from the project root. Set the environment variable before startup. Clients
+cannot supply filesystem paths in requests.
 
-En el navegador, `api.js` gestionará las solicitudes mediante Fetch.
-`dashboard.js` gestionará las interacciones y enviará los datos de las gráficas
-a `charts.js`. Los archivos HTML y CSS definirán la distribución y la presentación.
+[Swagger UI](http://127.0.0.1:8000/docs), [ReDoc](http://127.0.0.1:8000/redoc)
+and [OpenAPI](http://127.0.0.1:8000/openapi.json) describe the service.
 
-## Verificación y cuestiones pendientes
+| GET route | Response model | Scope |
+|---|---|---|
+| /health | HealthResponse | Server liveness independent of report availability |
+| /api/v1/metrics | MetricsResponse | Five production metrics |
+| /api/v1/machines | MachineProductionResponse | Counts including unassigned events |
+| /api/v1/data-quality | DataQualityResponse | Validation details and metric coverage |
+| /api/v1/results | ResultsResponse | Complete public snapshot |
 
-Las pruebas con Pytest cubrirán la validación del CSV, el cálculo de métricas,
-la preparación de variables, la detección de anomalías y las respuestas de la API.
-Las pruebas de la API usarán un informe independiente para poder ejecutarse
-sin entrenar el modelo.
+Example request and response for the supplied batch:
 
-El CSV proporcionado contiene las columnas `Timestamp`, `Machine ID`, `Product ID`,
-`Cycle Time`, `Production Status`, `Defect Count` y `Temperature`. Antes de implementar
-los cálculos, hay que confirmar las unidades del tiempo de ciclo, qué estados
-indican errores y cómo afectan las filas inválidas a los denominadores de las
-métricas. Quedan pendientes la selección de variables y la configuración del modelo.
+```powershell
+curl.exe http://127.0.0.1:8000/api/v1/machines
+```
+
+```json
+{
+  "production_count_by_machine": {
+    "MC-001": 312, "MC-002": 313, "MC-003": 313, "MC-004": 313,
+    "MC-005": 310, "MC-006": 312, "MC-007": 312, "MC-008": 313,
+    "unassigned": 2
+  }
+}
+```
+
+## Error handling and limitations
+
+Responses use a JSON `detail` string for errors. Unknown routes return 404.
+Invalid declared request parameters return 422. The current GET routes have
+no required parameters. Unreadable, missing, malformed or incompatible
+reports return 503 across all data routes. Unexpected failures return 500.
+Error bodies omit exception text and file paths.
+
+Pydantic excludes undeclared properties, constrains machine IDs and limits
+transformation text to known public descriptions. Update that list when
+processing descriptions change. Nullable metrics retain JSON null. Unknown
+defect counts limit the defect sum and percentage. Units remain unconfirmed.
+The API reads the whole file per request and does not assess report age.
+There is no authentication, frontend or anomaly endpoint in this phase.
+
+## Verification
+
+Run `python -m pytest -q`. FastAPI TestClient uses HTTPX against the ASGI
+application with temporary pipeline reports. Tests compare analytics and API
+responses, verify public fields, null handling, error sanitization, refreshed
+files and OpenAPI contracts. No external server is needed.
