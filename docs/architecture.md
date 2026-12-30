@@ -9,6 +9,8 @@ flowchart TD
     CSV["data/sample_data.csv"] --> Processing
     Processing -->|Typed records and quality| Analytics["analytics.py"]
     Analytics -->|Metrics and coverage| Pipeline
+    Processing -->|Same typed batch| Detection["anomaly_detection.py"]
+    Detection -->|Scores and exclusions| Pipeline
     Processing -->|Quality report| Pipeline
     Pipeline -->|Atomic replacement| JSON["output/results.json"]
     Server["Uvicorn"] --> API["src.api:app"]
@@ -19,7 +21,9 @@ flowchart TD
 ```
 
 The CLI runs the batch. Processing preserves source row numbers and validation
-issues. Analytics computes the five metrics and their coverage. The operational
+issues. Analytics computes the five metrics and their coverage. The pipeline
+then fits and scores one Isolation Forest per eligible machine using the
+same DataFrame. See [model design](anomaly_detection.md). The operational
 error criterion is `Defect Count > 0`. See [analytics](analytics.md) for denominators
 and [processing](data_processing.md) for field eligibility.
 
@@ -53,6 +57,7 @@ and [OpenAPI](http://127.0.0.1:8000/openapi.json) describe the service.
 | /api/v1/metrics | MetricsResponse | Five production metrics |
 | /api/v1/machines | MachineProductionResponse | Counts including unassigned events |
 | /api/v1/data-quality | DataQualityResponse | Validation details and metric coverage |
+| /api/v1/anomalies | AnomalyResponse | Statistical flags, normal points, signed scores and exclusions |
 | /api/v1/results | ResultsResponse | Complete public snapshot |
 
 Example request and response for the supplied batch:
@@ -84,7 +89,10 @@ transformation text to known public descriptions. Update that list when
 processing descriptions change. Nullable metrics retain JSON null. Unknown
 defect counts limit the defect sum and percentage. Units remain unconfirmed.
 The API reads the whole file per request and does not assess report age.
-There is no authentication, frontend or anomaly endpoint in this phase.
+Reports from earlier batches without anomaly results still serve the original
+routes. The anomaly endpoint returns 503 until a new batch is generated.
+The full snapshot now includes scatter points, increasing response size.
+There is no authentication or frontend in this phase.
 
 ## Verification
 

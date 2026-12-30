@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from .schemas import (
-    DataQualityResponse, ErrorResponse, HealthResponse, MachineProductionResponse,
+    AnomalyResponse, DataQualityResponse, ErrorResponse, HealthResponse, MachineProductionResponse,
     MetricsResponse, ResultsResponse,
 )
 
@@ -54,9 +54,18 @@ def data_quality(report: Report) -> DataQualityResponse:
     return DataQualityResponse(data_quality=report.data_quality, metric_coverage=report.metric_coverage)
 
 
-@router.get("/results", tags=["Reports"], summary="Get the complete public report")
+@router.get("/anomalies", tags=["Detection"], summary="Get statistical anomalies by machine")
+def anomalies(report: Report) -> AnomalyResponse:
+    """Read batch scores and scatter points. Negative scores flag unusual events, not failures."""
+    if report.anomaly_detection is None:
+        raise HTTPException(status_code=503, detail="Anomaly report is unavailable.")
+    return report.anomaly_detection
+
+
+@router.get("/results", tags=["Reports"], summary="Get the complete public report",
+            response_model_exclude_unset=True)
 def results(report: Report) -> ResultsResponse:
-    """Return metrics, quality findings and coverage from the same snapshot."""
+    """Return metrics, quality, coverage and available anomaly results from one snapshot."""
     return report
 
 

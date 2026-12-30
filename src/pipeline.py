@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from .analytics import calculate_metrics, metric_coverage
+from .anomaly_detection import detect_anomalies
 from .processing import DEFAULT_CSV, process_data
 
 DEFAULT_OUTPUT = DEFAULT_CSV.parents[1] / "output" / "results.json"
@@ -23,6 +24,7 @@ def run_pipeline(
         "metrics": calculate_metrics(data, quality),
         "data_quality": quality,
         "metric_coverage": metric_coverage(data),
+        "anomaly_detection": detect_anomalies(data),
     }
     payload = json.dumps(results, indent=2, allow_nan=False) + "\n"
     target.parent.mkdir(parents=True, exist_ok=True)

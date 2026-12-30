@@ -1,5 +1,6 @@
 """Public contracts for the read-only manufacturing API."""
 
+from collections import Counter
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
@@ -66,8 +67,59 @@ class DataQualityResponse(PublicModel):
     metric_coverage: MetricCoverage
 
 
+class ScatterPoint(PublicModel):
+    source_row: PositiveInt
+    machine_id: Annotated[str, Field(pattern=r"^MC-[0-9]{3}$")]
+    cycle_time: Annotated[float, Field(gt=0)]
+    temperature: float
+    anomaly_score: float = Field(description="Signed decision margin, not a failure probability.")
+
+
+class AnomalyRecord(ScatterPoint):
+    defect_count: NonNegativeInt
+    production_status: Literal["Completed", "Rejected"]
+
+
+class AnomalyResponse(PublicModel):
+    """Retrospective per-machine results. Excluded rows have no prediction."""
+
+    model: Literal["Isolation Forest"]
+    features: list[Literal["cycle_time", "temperature"]]
+    evaluated_records: NonNegativeInt
+    excluded_records: NonNegativeInt
+    excluded_by_reason: dict[RuleName, list[PositiveInt]]
+    normal_records: NonNegativeInt
+    total_anomalies: NonNegativeInt
+    anomaly_percentage: Annotated[float, Field(ge=0, le=100)] | None
+    anomalies_by_machine: dict[MachineKey, NonNegativeInt]
+    anomalies: list[AnomalyRecord]
+    normal_points: list[ScatterPoint]
+
+    @model_validator(mode="after")
+    def check_classifications(self) -> "AnomalyResponse":
+        """Ensure every source row belongs to exactly one classification."""
+        excluded = [row for rows in self.excluded_by_reason.values() for row in rows]
+        points = self.anomalies + self.normal_points
+        rows = excluded + [point.source_row for point in points]
+        counts = Counter(point.machine_id for point in self.anomalies)
+        if (
+            self.total_anomalies != len(self.anomalies)
+            or self.normal_records != len(self.normal_points)
+            or self.evaluated_records != len(points)
+            or self.excluded_records != len(excluded)
+            or (self.anomaly_percentage is None) != (self.evaluated_records == 0)
+            or len(set(rows)) != len(rows) or max(rows, default=0) != len(rows)
+            or any(point.anomaly_score >= 0 for point in self.anomalies)
+            or any(point.anomaly_score < 0 for point in self.normal_points)
+            or counts != Counter(self.anomalies_by_machine)
+        ):
+            raise ValueError("Inconsistent anomaly classifications")
+        return self
+
+
 class ResultsResponse(DataQualityResponse):
     metrics: MetricsResponse
+    anomaly_detection: AnomalyResponse | None = None
 
     @model_validator(mode="after")
     def check_population(self) -> "ResultsResponse":
@@ -75,6 +127,9 @@ class ResultsResponse(DataQualityResponse):
         total = self.metrics.total_records
         quality = self.data_quality
         coverage = self.metric_coverage
+        detection = self.anomaly_detection
+        if detection and detection.evaluated_records + detection.excluded_records != total:
+            raise ValueError("Anomaly population does not match the batch")
         if (
             quality.original_records != total
             or quality.valid_records + quality.invalid_records != total

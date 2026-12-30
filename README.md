@@ -3,7 +3,7 @@ Julio César Pérez Rodríguez
 
 ## Manufacturing Intelligence Dashboard
 
-**Phase 5** exposes the batch analytics report through a read-only REST API.
+**Phase 6** adds machine-specific Isolation Forest analysis to the batch and REST API.
 
 ## Problem Description
 
@@ -14,7 +14,7 @@ percentage of records with errors.
 
 ## Solution Architecture
 
-The Python pipeline validates the CSV, calculates metrics and writes a JSON
+The Python pipeline validates the CSV, calculates metrics, fits the models and writes a JSON
 report. FastAPI reads the latest file and validates it with Pydantic on each
 data request. See the [architecture diagram](docs/architecture.md).
 
@@ -84,7 +84,8 @@ or the [OpenAPI specification](http://127.0.0.1:8000/openapi.json).
 | GET | /api/v1/metrics | Five production metrics |
 | GET | /api/v1/machines | Event counts including unassigned records |
 | GET | /api/v1/data-quality | Quality findings and metric coverage |
-| GET | /api/v1/results | All three sections of the public report |
+| GET | /api/v1/anomalies | Machine-level flags, exclusions, scores and scatter points |
+| GET | /api/v1/results | Complete public report including available anomaly results |
 
 Example requests from a second PowerShell terminal:
 
@@ -131,11 +132,25 @@ limitations and the JSON contract.
 All 2,500 sample records were retained. Of these, 2,476 had no issues,
 13 had warnings only and 11 had critical data quality errors.
 
+## Anomaly Detection
+
+Run `python -m src.main` to refresh the report before querying
+[anomalies](http://127.0.0.1:8000/api/v1/anomalies). Training runs only in
+the batch. The endpoint returns 503 for a report created before Phase 6.
+
+Separate Isolation Forest models use positive cycle times and finite
+temperatures for production attempts on machines with at least 256 eligible
+events. The sample produced 433 statistical flags among 2,371 evaluated
+events (18.26%), 1,938 normal predictions and 129 excluded rows. Negative
+scores indicate unusual observations. The rate measures in-sample flags,
+not future performance or confirmed failure probability.
+See [model design and results](docs/anomaly_detection.md).
+
 ## Tests Performed
 
 Run `python -m pytest -q` from the repository root. Processing tests cover
 file handling, normalization, validation, traceability and the original sample.
-Phase 5 passed 67 tests, including the 36 existing checks and 31 API cases.
+Phase 6 passed 76 tests covering processing, analytics, anomaly detection and the API.
 FastAPI TestClient and HTTPX exercise isolated report files without Uvicorn.
 They verify analytics consistency, response filtering, nulls, errors and docs.
 If the Windows temporary folder is restricted, use a dedicated test directory:
@@ -149,7 +164,7 @@ python -m pytest -v --tb=short --basetemp=".pytest_tmp_$(Get-Random)" -p no:cach
 Cycle time and temperature units still require confirmation. Machine counts
 describe events, with no verified conversion to physical units. The service
 reads the entire report per data request and does not check report age.
-Authentication, modeling, frontend and deployment are outside this phase.
+Authentication, frontend and deployment are outside this phase.
 
 ## AI Tools Used and Their Purpose
 
