@@ -3,7 +3,7 @@ Julio César Pérez Rodríguez
 
 ## Manufacturing Intelligence Dashboard
 
-**Phase 1** covers the project structure and documentation. The application is not runnable yet.
+**Phase 4** implements the CSV processing and analytics command-line pipeline.
 
 ## Problem Description
 
@@ -14,8 +14,8 @@ percentage of records with errors.
 
 ## Solution Architecture
 
-A Python pipeline will validate the CSV, calculate metrics, detect anomalies,
-and write a JSON report. FastAPI will expose the report through REST endpoints
+The Python pipeline validates the CSV, calculates metrics and writes a JSON
+report. Anomaly detection is planned. FastAPI will expose the report through REST endpoints
 and serve the dashboard. See the [architecture diagram](docs/architecture.md).
 
 ## Technologies Used
@@ -44,29 +44,56 @@ when dashboard development begins.
 
 ## Run Instructions
 
-Phase 1 has no executable pipeline or web server. Once implemented, the intended
-sequence is to process `data/sample_data.csv` with the pipeline, then start
-Uvicorn and open the dashboard. Commands will be added
-when the entry points exist.
+Run from the repository root with the virtual environment activated. The first
+command reads `data/sample_data.csv` and writes `output/results.json`. The
+second demonstrates explicit paths. Successful runs replace the target file.
+
+```powershell
+python -m src.main
+python -m src.main --input data/sample_data.csv --output output/custom.json
+```
+
+To save a separate quality-only report, run the following command.
+
+```powershell
+python -c "import json, pathlib; from src.processing import process_data; data, report = process_data(); pathlib.Path('output/quality_report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf-8')"
+```
+
+See [data processing](docs/data_processing.md) for the Python interface,
+validation rules and interpretation of the report.
 
 ## Sample Results
 
-The CSV has not been processed. No report or sample metrics are available.
+| Metric | Formula | Sample result |
+|---|---|---|
+| Input records | Original row count excluding the header | 2,500 |
+| Average cycle time | Sum of nonnegative durations / count of those durations | 57.87349238171611 across 2,494 values |
+| Total defects | Sum of known nonnegative counts | 383 |
+| Production by machine | Count all events grouped by machine ID | MC-001 through MC-008 in order: 312, 313, 313, 313, 310, 312, 312, 313. Unassigned: 2 |
+| Error percentage | 100 × rows with `Defect Count > 0` / original rows | 100 × 234 / 2,500 = 9.36% |
+
+The operational definition of a production error is **Defect Count > 0**.
+Two negative counts are unknown. The defect total and rate reflect known
+positive counts. See [analytics decisions](docs/analytics.md) for coverage,
+limitations and the JSON contract.
+
+All 2,500 sample records were retained. Of these, 2,476 had no issues,
+13 had warnings only and 11 had critical data quality errors.
 
 ## Tests Performed
 
-Phase 1 checks cover the file structure and Python syntax. The test modules
-contain docstrings only. Once tests are implemented, run `python -m pytest`
-from the repository root.
+Run `python -m pytest -q` from the repository root. Processing tests cover
+file handling, normalization, validation, traceability and the original sample.
+The Phase 4 run passed 36 tests, including metric edge cases, command-line
+paths, repeatable JSON and independent checks against the source CSV.
 
 ## Known Limitations
 
-The original file is `data/SampleData1.csv`. Its byte-for-byte copy at
-`data/sample_data.csv` is the planned input. These files are independent.
-Cycle time units and the rule for identifying errors still need confirmation. The pipeline,
-model, API, frontend, and deployment are pending implementation.
+Cycle time and temperature units still require confirmation. Machine counts
+describe events, with no verified conversion to physical units. Modeling,
+API, frontend and deployment remain pending.
 
 ## AI Tools Used and Their Purpose
 
 OpenAI Codex assisted with repository inspection, project scaffolding,
-dependency selection, documentation, and structural verification.
+dependency selection, documentation, CSV processing, analytics and automated tests.

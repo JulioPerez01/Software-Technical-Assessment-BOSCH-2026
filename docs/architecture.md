@@ -1,57 +1,61 @@
-# Manufacturing Intelligence Dashboard architecture
+# Arquitectura de Manufacturing Intelligence Dashboard
 
-Phase 1 defines the module boundaries. The diagram shows the planned flow.
+La fase 1 define las responsabilidades de cada módulo. El diagrama muestra el flujo previsto.
 
 ```mermaid
 flowchart TD
     CSV["data/sample_data.csv"] --> Processing["processing.py"]
-    Pipeline["pipeline.py"] -. coordinates .-> Processing
-    Processing -->|Validated records| Analytics["analytics.py"]
-    Processing -->|Validated records| Detection["anomaly_detection.py"]
-    Analytics -->|Metrics| Pipeline
-    Detection -->|Flagged records| Pipeline
-    Pipeline -->|Write| JSON["output/results.json"]
-    JSON -->|Read| API["api.py · FastAPI"]
-    Main["main.py · Uvicorn entry point"] --> API
-    Schemas["schemas.py · Pydantic"] -->|Response validation| API
-    API -->|HTML, CSS and JavaScript| Browser["Browser"]
-    Browser -->|Fetch via api.js| API
-    API -->|JSON response| Dashboard["dashboard.js"]
+    Pipeline["pipeline.py"] -. coordina .-> Processing
+    Processing -->|Registros validados| Analytics["analytics.py"]
+    Processing -->|Registros validados| Detection["anomaly_detection.py"]
+    Analytics -->|Métricas| Pipeline
+    Detection -->|Registros señalados| Pipeline
+    Pipeline -->|Escritura| JSON["output/results.json"]
+    JSON -->|Lectura| API["api.py · FastAPI"]
+    Main["main.py · Punto de entrada de Uvicorn"] --> API
+    Schemas["schemas.py · Pydantic"] -->|Validación de respuestas| API
+    API -->|HTML, CSS y JavaScript| Browser["Navegador"]
+    Browser -->|Fetch mediante api.js| API
+    API -->|Respuesta JSON| Dashboard["dashboard.js"]
     Dashboard --> Charts["charts.js · Chart.js"]
 ```
 
-## Batch processing
+## Procesamiento por lotes
 
-The pipeline will load the CSV through `processing.py` and pass the validated
-records to two independent modules. It will preserve the original row count
-before cleaning so that input volume remains measurable.
+El flujo de procesamiento cargará el CSV mediante `processing.py` y enviará
+los registros validados a dos módulos independientes. Antes de limpiar los datos,
+guardará el número original de filas para poder medir el volumen de entrada.
 
-- `analytics.py` will calculate the input count, average cycle time, sum of
-  Defect Count, production count by machine, and percentage of records with errors.
-- `anomaly_detection.py` will prepare features and use Isolation Forest to flag
-  unusual observations. Model flags will remain separate from recorded errors.
+- `analytics.py` calculará el número de registros de entrada, el tiempo de ciclo
+  promedio, la suma de `Defect Count`, el conteo de producción por máquina y el
+  porcentaje de registros con errores.
+- `anomaly_detection.py` preparará las variables y usará Isolation Forest para
+  identificar observaciones inusuales. Las alertas del modelo se mantendrán
+  separadas de los errores registrados.
 
-The pipeline will combine both outputs in `output/results.json`. A new batch
-run will refresh this file. This keeps model training outside HTTP requests.
+El flujo combinará ambos resultados en `output/results.json` y actualizará
+el archivo con cada ejecución por lotes. Así, el entrenamiento del modelo
+será independiente de las solicitudes HTTP.
 
-## Web application
+## Aplicación web
 
-Uvicorn will load the application through `main.py`. FastAPI will serve the
-frontend and REST endpoints from the same origin. The endpoints will read
-the latest report and validate responses against `schemas.py`.
+Uvicorn cargará la aplicación mediante `main.py`. FastAPI servirá la interfaz
+web y los endpoints REST desde el mismo origen. Los endpoints leerán el
+informe más reciente y validarán las respuestas con los esquemas de `schemas.py`.
 
-In the browser, `api.js` will handle Fetch requests. `dashboard.js` will manage
-interactions and pass chart data to `charts.js`. The HTML and CSS files will
-define the layout and presentation.
+En el navegador, `api.js` gestionará las solicitudes mediante Fetch.
+`dashboard.js` gestionará las interacciones y enviará los datos de las gráficas
+a `charts.js`. Los archivos HTML y CSS definirán la distribución y la presentación.
 
-## Verification and open questions
+## Verificación y cuestiones pendientes
 
-Pytest will cover CSV validation, metric calculations, feature preparation,
-anomaly detection, and API responses. API tests will use a separate report
-so they can run independently of model training.
+Las pruebas con Pytest cubrirán la validación del CSV, el cálculo de métricas,
+la preparación de variables, la detección de anomalías y las respuestas de la API.
+Las pruebas de la API usarán un informe independiente para poder ejecutarse
+sin entrenar el modelo.
 
-The supplied CSV contains Timestamp, Machine ID, Product ID, Cycle Time,
-Production Status, Defect Count, and Temperature. Confirm cycle time units,
-which status values indicate errors, and how invalid rows affect metric
-denominators before implementing the calculations. Feature selection and
-model settings remain open.
+El CSV proporcionado contiene las columnas `Timestamp`, `Machine ID`, `Product ID`,
+`Cycle Time`, `Production Status`, `Defect Count` y `Temperature`. Antes de implementar
+los cálculos, hay que confirmar las unidades del tiempo de ciclo, qué estados
+indican errores y cómo afectan las filas inválidas a los denominadores de las
+métricas. Quedan pendientes la selección de variables y la configuración del modelo.
