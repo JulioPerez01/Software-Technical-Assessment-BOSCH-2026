@@ -84,7 +84,9 @@ function overview({ metrics: m, metric_coverage: c }, filtered, view) {
     ["Total Input Records", fmt(m.total_records), filtered ? "Selected events" : "All production events", "records"],
     ["Average Cycle Time", fmt(m.average_cycle_time, 2), fmt(c.cycle_time_records_used) + " records · Unit unspecified", "clock", "teal"],
     ["Total Defects", fmt(m.total_defects), limited, "warning", "orange"],
-    ["Error Percentage", fmt(m.error_percentage, 2, "%"), fmt(c.records_with_errors) + " confirmed" + (unknown ? " · Lower bound" : ""), "percent", "red"],
+    ["Defect Count", fmt(m.records_with_defects),
+      (unknown && m.defect_record_percentage != null ? "≥ " : "") + fmt(m.defect_record_percentage, 2, "%") + " of records with defects", "records", "orange"],
+    ["Error Percentage", fmt(m.error_percentage, 2, "%"), fmt(m.records_with_data_errors) + " records with data errors", "percent", "red"],
   ]);
   $("#volume").hidden = view !== "volume";
   if (view !== "volume") return;
@@ -175,10 +177,15 @@ function quality({data_quality:q, metrics:m, metric_coverage:c, anomaly_detectio
   $("#coverage").replaceChildren(
     line("Cycle times used for the average",fmt(c.cycle_time_records_used) + " of " + fmt(m.total_records)),
     line("Unknown defect counts",fmt(c.unknown_defect_records)),
-    line("Production errors · Positive defect counts",fmt(c.records_with_errors)),
+    line("Records with defects",fmt(m.records_with_defects)),
+    line("Records with data errors",fmt(m.records_with_data_errors)),
     line("Statistical anomalies · Unusual cycle and temperature patterns",fmt(a?.total_anomalies)),
-    node("p","Unknown defect counts limit the defect total and error percentage. Warnings may overlap, and statistical flags require investigation.")
+    node("p","Unknown counts limit the defect total and defect record percentage. Warnings may overlap, and statistical flags require investigation.")
   );
+  const references = node("details");
+  references.append(node("summary","Data error rows (" + q.data_error_rows.length + ")"),
+    node("p", q.data_error_rows.length ? "Rows " + q.data_error_rows.join(", ") : "None reported."));
+  $("#coverage").append(references);
   $("#missing").replaceChildren(...Object.entries(q.missing_by_column).map(([k,v]) => line(titleCase(k),fmt(v))));
   for (const [key, group] of Object.entries({errors:q.errors,warnings:q.warnings,excluded:a?.excluded_by_reason})) {
     const list = Object.entries(group || {}).map(([rule,refs]) => {

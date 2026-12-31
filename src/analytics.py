@@ -34,12 +34,24 @@ def calculate_production_by_machine(
     return {str(key): int(n) for key, n in machines.value_counts().sort_index().items()}
 
 
-def calculate_error_percentage(data: pd.DataFrame, total_records: int) -> float | None:
+def calculate_defect_record_percentage(data: pd.DataFrame, total_records: int) -> float | None:
     """Count positive defect rows once against the original input population."""
     counts = data["defect_count"]
     if not total_records or not counts.ge(0).any():
         return None
     return int(counts.gt(0).sum()) * 100 / total_records
+
+
+def record_metrics(data: pd.DataFrame) -> dict[str, int | float | None]:
+    """Count affected events once, using the current population for both rates."""
+    total = len(data)
+    errors = int(data["has_data_error"].sum())
+    return {
+        "records_with_defects": int(data.defect_count.gt(0).sum()),
+        "defect_record_percentage": calculate_defect_record_percentage(data, total),
+        "records_with_data_errors": errors,
+        "error_percentage": 100 * errors / total if total else None,
+    }
 
 
 def calculate_metrics(data: pd.DataFrame, quality: Mapping[str, Any]) -> dict[str, Any]:
@@ -52,7 +64,7 @@ def calculate_metrics(data: pd.DataFrame, quality: Mapping[str, Any]) -> dict[st
         "average_cycle_time": calculate_average_cycle_time(data),
         "total_defects": calculate_total_defects(data),
         "production_count_by_machine": calculate_production_by_machine(data, quality),
-        "error_percentage": calculate_error_percentage(data, total),
+        **record_metrics(data),
     }
 
 
@@ -62,5 +74,5 @@ def metric_coverage(data: pd.DataFrame) -> dict[str, int]:
     return {
         "cycle_time_records_used": int(data["cycle_time"].ge(0).sum()),
         "unknown_defect_records": len(data) - int(counts.ge(0).sum()),
-        "records_with_errors": int(counts.gt(0).sum()),
+        "records_with_defects": int(counts.gt(0).sum()),
     }

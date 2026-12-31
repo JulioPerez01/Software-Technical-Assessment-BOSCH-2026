@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(results["metrics"], indent=2))
     print("Metric coverage:", results["metric_coverage"])
     if results["metric_coverage"]["unknown_defect_records"]:
-        print("Unknown defect counts limit the defect total and error percentage.")
+        print("Unknown defect counts limit the defect total and defect record percentage.")
     print(f"Report: {args.output.resolve()}")
     return 0
 
