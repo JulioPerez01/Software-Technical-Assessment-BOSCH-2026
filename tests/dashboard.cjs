@@ -80,8 +80,17 @@ async function run() {
     await checkRail(true);
     console.log("Verified Production Dashboard, sidebar controls, persistence, tooltips and chart resize.");
     const fmt = n => n.toLocaleString("en-US");
-    assert.deepEqual(await page.locator("#overview strong").allTextContents().then(values => values.slice(0,4)),
-      [fmt(m.total_records),m.average_cycle_time.toFixed(2),fmt(m.total_defects),m.error_percentage.toFixed(2)+"%"]);
+    assert.deepEqual(await page.locator("#overview strong").allTextContents().then(values => values.slice(0,5)),
+      [fmt(m.total_records),m.average_cycle_time.toFixed(2),fmt(m.total_defects),fmt(m.records_with_defects),m.error_percentage.toFixed(2)+"%"]);
+    const checkRates = async metrics => {
+      const cards = page.locator("#overview .kpis article");
+      assert.equal(await cards.count(),5);
+      assert.equal(await cards.nth(3).locator("strong").innerText(),fmt(metrics.records_with_defects));
+      assert((await cards.nth(3).locator("p").innerText()).includes(metrics.defect_record_percentage.toFixed(2)+"%"));
+      assert.equal(await cards.nth(4).locator("strong").innerText(),metrics.error_percentage.toFixed(2)+"%");
+      assert((await cards.nth(4).locator("p").innerText()).includes(fmt(metrics.records_with_data_errors)+" records"));
+    };
+    await checkRates(m);
     assert.deepEqual(await page.evaluate(() => Chart.getChart("production").data.datasets[0].data),
       Object.values(m.production_count_by_machine));
     assert.deepEqual(await chart("ratio"),[2]);
@@ -101,16 +110,26 @@ async function run() {
     const filtered = await (await page.request.get(url + "/api/v1/analytics?" +
       await page.evaluate(() => new URLSearchParams(new FormData(document.querySelector("#filters"))).toString()))).json();
     assert.equal(await text("#overview .kpis article:first-child strong"),fmt(filtered.metrics.total_records));
+    await checkRates(filtered.metrics);
     assert.equal(await page.locator("#breakdown tr").count(),2);
     assert.deepEqual(await chart("products-chart"),[2,2]);
     for (const [view,canvas] of [["status","status-chart"],["cycles","products-chart"],["defects","pareto"],["errors","detail-Machine"]]) {
       await selectView(view);
       await visible("#"+canvas);
+      if (view === "errors") {
+        assert.deepEqual(await page.evaluate(() => Chart.getChart("detail-Machine").data.datasets[0].data),
+          Object.values(filtered.by_machine).map(group => group.error_percentage));
+      }
+      if (view === "defects") {
+        assert.deepEqual(await page.evaluate(() => Chart.getChart("defect-rate-Machine").data.datasets[0].data),
+          Object.values(filtered.by_machine).map(group => group.defect_record_percentage));
+      }
       await noOverflow();
     }
     await page.click("#reset-filters");
     await visible("#analysis-content");
     await visible(".heat");
+    await checkRates(m);
     await selectView("cycles");
     await snapshot("cycles");
     await selectView("volume");

@@ -11,14 +11,14 @@ import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from .analytics import (
-    calculate_average_cycle_time, calculate_error_percentage, calculate_metrics,
+    calculate_average_cycle_time, calculate_metrics, record_metrics,
     calculate_total_defects, metric_coverage,
 )
 from .processing import STATUSES
 from .schemas import MachineKey
 
 DIMENSIONS = ["machine_id", "product_id", "production_status"]
-FIELDS = ["timestamp", *DIMENSIONS, "cycle_time", "defect_count", "is_valid"]
+FIELDS = ["timestamp", *DIMENSIONS, "cycle_time", "defect_count", "is_valid", "has_data_error"]
 
 
 class _Event(BaseModel, strict=True, allow_inf_nan=False, extra="forbid"):
@@ -31,6 +31,7 @@ class _Event(BaseModel, strict=True, allow_inf_nan=False, extra="forbid"):
     cycle_time: float | None
     defect_count: int | None = Field(ge=-(2**63), lt=2**63)
     is_valid: bool
+    has_data_error: bool
     numeric_issue: bool
     missing_downtime_cycle: bool
 
@@ -90,7 +91,7 @@ def _read_snapshot(report: Path, versions: tuple) -> pd.DataFrame:
     _EVENTS.validate_python(rows)
     return pd.DataFrame(rows, dtype=object).astype({
         "timestamp": "string", "cycle_time": "Float64", "defect_count": "Int64",
-        "is_valid": bool, "numeric_issue": bool, "missing_downtime_cycle": bool,
+        "is_valid": bool, "has_data_error": bool, "numeric_issue": bool, "missing_downtime_cycle": bool,
     })
 
 
@@ -148,10 +149,9 @@ def _group(group: pd.DataFrame, population: int, total_defects: int | None) -> d
         **_active_cycles(group),
         "total_defects": defects,
         "defect_share": _percentage(defects, total_defects),
-        "records_with_errors": coverage["records_with_errors"],
+        **record_metrics(group),
         "known_defect_records": len(group) - coverage["unknown_defect_records"],
         "unknown_defect_records": coverage["unknown_defect_records"],
-        "error_percentage": calculate_error_percentage(group, len(group)),
     }
 
 
@@ -186,7 +186,8 @@ def calculate_analytics(events: pd.DataFrame) -> dict[str, Any]:
         "known_defect_records": total - coverage["unknown_defect_records"],
         "numeric_issue_records": numeric, "numeric_issue_percentage": _percentage(numeric, total),
         "missing_downtime_cycles": int(events.missing_downtime_cycle.sum()),
-        "quality_error_percentage": _percentage(int((~events.is_valid).sum()), total),
+        "quality_error_percentage": metrics["error_percentage"],
+        "critical_error_percentage": _percentage(int((~events.is_valid).sum()), total),
         "undated_records": int(events.timestamp.isna().sum()),
         **_active_cycles(events), "by_machine": machines, "by_product": products,
         "by_machine_product": pairs, "pareto": pareto,
