@@ -36,19 +36,46 @@ class MachineProductionResponse(PublicModel):
     production_count_by_machine: dict[MachineKey, NonNegativeInt]
 
 
-class MetricsResponse(MachineProductionResponse):
+class RecordMetrics(PublicModel):
+    """Independent defect and data quality measures for one population."""
+
+    records_with_defects: NonNegativeInt = Field(description="Rows with Defect Count > 0, counted once.")
+    defect_record_percentage: Annotated[float, Field(ge=0, le=100)] | None = Field(
+        description="100 × records_with_defects / events. Null if no counts are known."
+    )
+    records_with_data_errors: NonNegativeInt = Field(
+        description="Distinct rows with critical errors, any blank or extreme batch temperature."
+    )
+    error_percentage: Annotated[float, Field(ge=0, le=100)] | None = Field(
+        description="100 × records_with_data_errors / events. Includes missing downtime fields."
+    )
+
+    @model_validator(mode="after")
+    def check_rates(self) -> "RecordMetrics":
+        total = self.total_records if isinstance(self, MetricsResponse) else self.records
+        for count, rate, available in (
+            (self.records_with_data_errors, self.error_percentage, total > 0),
+            (self.records_with_defects, self.defect_record_percentage, self.total_defects is not None),
+        ):
+            if count > total or (not available and (count or rate is not None)):
+                raise ValueError("Inconsistent record count")
+            if available and (not total or rate is None or not isclose(rate, 100 * count / total)):
+                raise ValueError("Inconsistent record percentage")
+        return self
+
+
+class MetricsResponse(MachineProductionResponse, RecordMetrics):
     total_records: NonNegativeInt
     average_cycle_time: Annotated[float, Field(ge=0)] | None
     total_defects: NonNegativeInt | None
-    error_percentage: Annotated[float, Field(ge=0, le=100)] | None
 
 
 class MetricCoverage(PublicModel):
     cycle_time_records_used: NonNegativeInt
     unknown_defect_records: NonNegativeInt = Field(
-        description="Unknown counts limit the reported defect sum and error percentage."
+        description="Unknown counts limit the reported defect sum and defect record percentage."
     )
-    records_with_errors: NonNegativeInt = Field(description="Rows with Defect Count > 0.")
+    records_with_defects: NonNegativeInt = Field(description="Rows with Defect Count > 0.")
 
 
 class FilterOptions(PublicModel):
@@ -70,15 +97,13 @@ class CycleSummary(PublicModel):
     active_cycle_records: NonNegativeInt
 
 
-class GroupSummary(CycleSummary):
+class GroupSummary(CycleSummary, RecordMetrics):
     records: NonNegativeInt
     production_share: float | None
     total_defects: NonNegativeInt | None
     defect_share: float | None
-    records_with_errors: NonNegativeInt
     known_defect_records: NonNegativeInt
     unknown_defect_records: NonNegativeInt
-    error_percentage: float | None
 
 
 class MachineProductSummary(GroupSummary):
@@ -101,6 +126,7 @@ class AnalyticsResponse(CycleSummary):
     numeric_issue_percentage: float | None
     missing_downtime_cycles: NonNegativeInt
     quality_error_percentage: float | None
+    critical_error_percentage: float | None
     undated_records: NonNegativeInt
     by_machine: dict[str, GroupSummary]
     by_product: dict[str, GroupSummary]
@@ -109,6 +135,7 @@ class AnalyticsResponse(CycleSummary):
 
 
 class QualityReport(PublicModel):
+    data_error_rows: list[PositiveInt] = Field(description="Unique source rows contributing to Error Percentage.")
     original_records: NonNegativeInt
     valid_records: NonNegativeInt
     invalid_records: NonNegativeInt
@@ -194,11 +221,15 @@ class ResultsResponse(DataQualityResponse):
             raise ValueError("Anomaly population does not match the batch")
         if (
             quality.original_records != total
+            or len(quality.data_error_rows) != self.metrics.records_with_data_errors
+            or len(set(quality.data_error_rows)) != len(quality.data_error_rows)
+            or max(quality.data_error_rows, default=0) > total
+            or coverage.records_with_defects != self.metrics.records_with_defects
             or quality.valid_records + quality.invalid_records != total
             or quality.clean_records + quality.warning_only_records != quality.valid_records
             or sum(self.metrics.production_count_by_machine.values()) != total
             or coverage.cycle_time_records_used > total
-            or coverage.records_with_errors + coverage.unknown_defect_records > total
+            or coverage.records_with_defects + coverage.unknown_defect_records > total
         ):
             raise ValueError("Inconsistent report populations")
         return self

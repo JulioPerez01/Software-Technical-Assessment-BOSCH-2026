@@ -27,6 +27,8 @@ def run_pipeline(
         "metric_coverage": metric_coverage(data),
         "anomaly_detection": detect_anomalies(data),
     }
+    if results["metrics"]["records_with_data_errors"] != len(quality["data_error_rows"]):
+        raise ValueError("Data error count does not match the quality report")
     payload = json.dumps(results, indent=2, allow_nan=False) + "\n"
     private = event_path(target)
     if private.resolve() == Path(csv_path).resolve():

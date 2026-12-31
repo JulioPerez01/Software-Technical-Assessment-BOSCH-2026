@@ -48,7 +48,8 @@ def test_event_metrics_and_multiple_defects(batch):
         "average_cycle_time": pytest.approx(25 / 3),
         "total_defects": 3,
         "production_count_by_machine": {"MC-010": 2, "MC-100": 1},
-        "error_percentage": pytest.approx(100 / 3),
+        "defect_record_percentage": pytest.approx(100 / 3),
+        "records_with_defects": 1, "records_with_data_errors": 0, "error_percentage": 0,
     }
 
 
@@ -56,7 +57,7 @@ def test_one_machine_duplicate_and_no_defects(batch):
     row = ("MC-020", 0, "Downtime", 0)
     metrics = calculate_metrics(*process_data(batch(row, row)))
     assert metrics["production_count_by_machine"] == {"MC-020": 2}
-    assert metrics["total_defects"] == metrics["error_percentage"] == 0
+    assert metrics["total_defects"] == metrics["defect_record_percentage"] == 0
     assert metrics["average_cycle_time"] == 0
 
 
@@ -69,7 +70,9 @@ def test_field_eligibility_and_original_denominator(batch):
     assert metrics["total_records"] == 4
     assert metrics["average_cycle_time"] == 20
     assert metrics["total_defects"] == 6
-    assert metrics["error_percentage"] == 50
+    assert metrics["defect_record_percentage"] == 50
+    assert metrics["records_with_data_errors"] == 4
+    assert metrics["error_percentage"] == 100
     assert metrics["production_count_by_machine"] == {"MC-999": 2, "unassigned": 2}
 
 
@@ -77,7 +80,8 @@ def test_empty_typed_batch_has_no_denominator(batch):
     data, _ = process_data(batch(("MC-001", 12, "Completed", 0)))
     metrics = calculate_metrics(data.iloc[:0], {"original_records": 0, "errors": {}})
     assert metrics == dict(total_records=0, average_cycle_time=None, total_defects=None,
-                           error_percentage=None, production_count_by_machine={})
+                           defect_record_percentage=None, production_count_by_machine={},
+                           records_with_defects=0, records_with_data_errors=0, error_percentage=None)
 
 
 def test_unknown_measurements_are_null_and_json_is_reproducible(batch, tmp_path):
@@ -87,7 +91,7 @@ def test_unknown_measurements_are_null_and_json_is_reproducible(batch, tmp_path)
     first = target.read_bytes()
     assert json.loads(first) == result
     json.dumps(result, allow_nan=False)
-    for key in ("average_cycle_time", "total_defects", "error_percentage"):
+    for key in ("average_cycle_time", "total_defects", "defect_record_percentage"):
         assert result["metrics"][key] is None
     assert result["metric_coverage"]["unknown_defect_records"] == 1
     assert result["data_quality"]["invalid_records"] == 1
@@ -100,7 +104,7 @@ def test_cli_paths_and_failure(batch, tmp_path, capsys):
     output = tmp_path / "custom report.json"
     assert main(["--input", str(source), "--output", str(output)]) == 0
     assert str(output) in capsys.readouterr().out
-    assert json.loads(output.read_bytes())["metrics"]["error_percentage"] == 100
+    assert json.loads(output.read_bytes())["metrics"]["defect_record_percentage"] == 100
     before = source.read_bytes()
     assert main(["--input", str(source), "--output", str(source)]) == 1
     assert "overwrite" in capsys.readouterr().err
@@ -121,10 +125,12 @@ def test_real_report_against_independent_csv_totals(tmp_path):
         "average_cycle_time": pytest.approx(float(sum(cycles) / len(cycles)), rel=1e-14),
         "total_defects": sum(value for value in counts if value >= 0),
         "production_count_by_machine": Counter(row["Machine ID"] or "unassigned" for row in rows),
-        "error_percentage": 100 * sum(value > 0 for value in counts) / len(rows),
+        "records_with_defects": sum(value > 0 for value in counts),
+        "records_with_data_errors": 17, "error_percentage": 0.68,
+        "defect_record_percentage": 100 * sum(value > 0 for value in counts) / len(rows),
     }
     assert report["metric_coverage"] == {
         "cycle_time_records_used": len(cycles),
         "unknown_defect_records": sum(value < 0 for value in counts),
-        "records_with_errors": sum(value > 0 for value in counts),
+        "records_with_defects": sum(value > 0 for value in counts),
     }

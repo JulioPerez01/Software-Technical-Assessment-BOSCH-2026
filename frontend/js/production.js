@@ -10,7 +10,8 @@ const format = (n, digits = 0) => n == null ? "—" :
   n.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
 const percent = n => n == null ? "—" : format(n, 2) + "%";
 const label = key => ({unassigned:"Unassigned", unknown:"Unknown"})[key] || key;
-const rate = g => (g.unknown_defect_records && g.error_percentage != null ? "≥ " : "") + percent(g.error_percentage);
+const rate = g => percent(g.error_percentage);
+const defectRate = g => (g.unknown_defect_records && g.defect_record_percentage != null ? "≥ " : "") + percent(g.defect_record_percentage);
 const make = (tag, text, cls) => {
   const el = document.createElement(tag);
   if (text != null) el.textContent = text;
@@ -213,7 +214,7 @@ function statusView() {
   summary([
     ["Invalid or Missing Numeric Data",percent(data.numeric_issue_percentage)],
     ["Affected records",format(data.numeric_issue_records)],
-    ["Data quality errors",percent(data.quality_error_percentage)],
+    ["Critical validation errors",percent(data.critical_error_percentage)],
     ["Allowed missing downtime cycles",format(data.missing_downtime_cycles)],
   ],"Each affected event counts once. Missing downtime durations are allowed and excluded from numeric issues. Critical validation errors may also involve identifiers or timestamps.");
   plot("status-chart","Production Status Distribution",status.map(s=>s.status),
@@ -233,23 +234,31 @@ function breakdowns() {
     plot("detail-" + name,metric + " by " + name,Object.keys(groups),
       [{label:metric,data:Object.values(groups).map(row=>row[key])}],
       !defects && name === "Machine" ? "horizontal" : "bar");
+    if (defects) {
+      plot("defect-rate-" + name,"Defect Record Percentage by " + name,Object.keys(groups),
+        [{label:"Records with defects (%)",data:Object.values(groups).map(row=>row.defect_record_percentage)}],
+        name === "Machine" ? "horizontal" : "bar");
+    }
   }
 }
 
 function matrix(machines, products, pairs) {
   const volume = view === "volume";
+  const defects = view === "defects";
+  const display = defects ? defectRate : rate;
+  const key = defects ? "defect_record_percentage" : "error_percentage";
   const rows = machines.map(m => [label(m), ...products.map(p => {
     const g = pairs.get(m + "/" + p);
     if (volume) return format(g?.records ?? 0);
     if (!g) return "—";
-    const cell = make("span",rate(g) + " · n=" + g.records,"heat");
-    if (g.error_percentage != null) cell.style.backgroundColor =
-      "color-mix(in srgb, var(--error) " + Math.min(32,g.error_percentage * 2) + "%, var(--card))";
+    const cell = make("span",display(g) + " · n=" + g.records,"heat");
+    if (g[key] != null) cell.style.backgroundColor =
+      "color-mix(in srgb, var(--error) " + Math.min(32,g[key] * 2) + "%, var(--card))";
     return cell;
-  }), volume ? format(data.by_machine[m].records) : rate(data.by_machine[m])]);
-  rows.push(["All machines",...products.map(p => volume ? format(data.by_product[p].records) : rate(data.by_product[p])),
-    volume ? format(data.metrics.total_records) : rate({...data.metric_coverage, ...data.metrics})]);
-  table(volume ? "Production Matrix" : "Error Rate by Machine and Product",
+  }), volume ? format(data.by_machine[m].records) : display(data.by_machine[m])]);
+  rows.push(["All machines",...products.map(p => volume ? format(data.by_product[p].records) : display(data.by_product[p])),
+    volume ? format(data.metrics.total_records) : display({...data.metric_coverage, ...data.metrics})]);
+  table(volume ? "Production Matrix" : defects ? "Defect Record Percentage by Machine and Product" : "Error Rate by Machine and Product",
     ["Machine ID",...products.map(label),"Overall"],rows);
 }
 
@@ -258,16 +267,16 @@ function groupTable(name, groups, both = false) {
   const columns = {
     volume: ["Events","Production share"],
     cycles: ["Average cycle","Cycles used"],
-    defects: ["Defects","Defect share","Unknown counts"],
-    errors: ["Error rate","Errors","Events","Known","Unknown"],
+    defects: ["Defects","Defect share","Defect records","Defect record %","Known","Unknown"],
+    errors: ["Error rate","Data errors","Events"],
   };
   const rows = Object.entries(groups).map(([key,g]) => {
     const ids = both ? [label(g.machine_id),label(g.product_id)] : [label(key)];
     const cells = {
       volume: [format(g.records),percent(g.production_share)],
       cycles: [format(g.active_average_cycle_time,2),format(g.active_cycle_records)],
-      defects: [format(g.total_defects),percent(g.defect_share),format(g.unknown_defect_records)],
-      errors: [rate(g),format(g.records_with_errors),format(g.records),format(g.known_defect_records),format(g.unknown_defect_records)],
+      defects: [format(g.total_defects),percent(g.defect_share),format(g.records_with_defects),defectRate(g),format(g.known_defect_records),format(g.unknown_defect_records)],
+      errors: [rate(g),format(g.records_with_data_errors),format(g.records)],
     };
     return [...ids,...cells[view]];
   });
@@ -285,11 +294,14 @@ function analysis() {
     ["Assessment average",format(m.average_cycle_time,2)],
     ["All cycles used",format(c.cycle_time_records_used)],
   ],"Active cycles use individual nonnegative Completed and Rejected durations. The assessment average includes downtime. The source does not specify units.");
-  if (view === "errors" || view === "defects") summary([
-    ["Records with errors",format(c.records_with_errors)],["Known counts",format(data.known_defect_records)],
-    ["Unknown counts",format(c.unknown_defect_records)],["Confirmed error rate",percent(m.error_percentage)],
-  ],view === "errors" ? "Each positive defect count contributes one error. Unknown counts stay in the denominator. ≥ marks a minimum confirmed rate. Shading increases with the rate." :
-    "Share uses the total known defects in this selection. Unknown counts are excluded. A dash indicates an undefined value.");
+  if (view === "defects") summary([
+    ["Records with defects",format(m.records_with_defects)],["Known counts",format(data.known_defect_records)],
+    ["Unknown counts",format(c.unknown_defect_records)],["Defect Record Percentage",defectRate({...c,...m})],
+  ],"Share uses known defects. The defect record percentage counts each affected event once. ≥ marks a lower bound.");
+  if (view === "errors") summary([
+    ["Records with data errors",format(m.records_with_data_errors)],["Selected events",format(m.total_records)],
+    ["Critical validation errors",percent(data.critical_error_percentage)],["Error Percentage",percent(m.error_percentage)],
+  ],"Each row with missing, invalid or out-of-range data counts once, including downtime. Shading increases with the data error rate.");
   if (view !== "volume") breakdowns();
   if (view === "volume" || view === "cycles") {
     const volume = view === "volume";
@@ -306,7 +318,7 @@ function analysis() {
         type:"line",yAxisID:"share",order:-1},
     ],"pareto");
   }
-  if (view === "volume" || view === "errors") matrix(machines,products,pairs);
+  if (view !== "cycles") matrix(machines,products,pairs);
   groupTable("Machine",data.by_machine);
   groupTable("Product",data.by_product);
   if (view !== "volume") groupTable("Machine and Product",data.by_machine_product,true);

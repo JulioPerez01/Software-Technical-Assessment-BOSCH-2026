@@ -129,7 +129,7 @@
         <article><h2>Metric Coverage</h2><div id="coverage"></div></article>
         <div class="plots">
           <article><h2>Missing Values by Field</h2><div id="missing"></div></article>
-          <article><h2>Data Quality Errors</h2><p>Critical validation failures. Expand a rule to see source row numbers.</p><div id="errors"></div></article>
+          <article><h2>Critical Validation Errors</h2><p>Critical validation failures. Expand a rule to see source row numbers.</p><div id="errors"></div></article>
           <article><h2>Warnings</h2><div id="warnings"></div></article>
           <article><h2>Excluded from Detection</h2><div id="excluded"></div></article>
         </div>
@@ -140,7 +140,7 @@
           <ol class="flow">
             <li><b>CSV input</b><p>Each production event keeps its original row number for traceability.</p></li>
             <li><b>Data processing &amp; validation</b><p>Python and Pandas normalize fields, validate types and flag duplicate records without removing input rows.</p></li>
-            <li><b>Production analytics</b><p>Five metrics use field-specific eligibility. Every positive defect count contributes one error record.</p></li>
+            <li><b>Production analytics</b><p>Five metrics use field-specific eligibility. Positive defect counts identify affected events. Data errors are counted separately.</p></li>
             <li><b>Isolation Forest</b><p>Scikit-learn fits a model per machine using cycle time and temperature from the same processed batch. Each machine needs 256 eligible observations.</p></li>
             <li><b>JSON results</b><p>The batch replaces the report atomically. Metrics, coverage, validation issues and anomaly results share one snapshot.</p></li>
             <li><b>FastAPI</b><p>Uvicorn serves read-only endpoints. Pydantic checks the report before returning public fields. HTTP requests never train the models.</p></li>

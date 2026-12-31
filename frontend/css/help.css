@@ -1,3 +1,25 @@
+/* The production overview has five KPIs. Other sections keep four. */
+#overview .kpis {grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(min-width:1201px) and (max-width:1400px) {
+  #overview .kpis article {padding:16px 12px}
+  #overview .kpis h2 {font-size:12px}
+}
+@media(max-width:1200px) {
+  #overview .kpis {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #overview .kpis article {grid-column:span 2}
+  #overview .kpis article:nth-last-child(-n+2) {grid-column:span 3}
+}
+@media(max-width:650px) {
+  #overview .kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview .kpis article:nth-child(n) {grid-column:span 1}
+  #overview .kpis article:last-child {grid-column:1/-1}
+}
+@media(min-width:1201px) {
+  #overview .kpis {grid-template-rows:auto auto 1fr;row-gap:5px}
+  #overview .kpis article {display:grid;grid-template-rows:subgrid;grid-row:span 3}
+  #overview .kpis strong,#overview .kpis p {margin-top:0}
+}
+
 /* Keep explanations alongside the last word without changing chart dimensions. */
 .info-button {
   display:inline-grid;
