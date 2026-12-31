@@ -67,7 +67,11 @@ def analytics(
     date_to: Annotated[date | None, Query(description="Inclusive last calendar day")] = None,
     events=Depends(batch_events),
 ) -> AnalyticsResponse:
-    """Combine fields with AND and repeated values with OR. Empty selections have null rates."""
+    """Combine fields with AND and repeated values with OR. Empty selections have null rates.
+
+    Group rates use group event counts. Error Percentage measures data quality.
+    Defect Record Percentage counts events with positive Defect Count.
+    Temperature limits are fixed before filtering at Q1 - 3 IQR and Q3 + 3 IQR."""
     try:
         selected = filter_events(events, machine_id, product_id, production_status, date_from, date_to)
     except ValueError as exc:
@@ -77,7 +81,11 @@ def analytics(
 
 @router.get("/metrics", tags=["Production"], summary="Get production metrics")
 def metrics(report: Report) -> MetricsResponse:
-    """Return all five batch metrics. Unavailable measurements remain null."""
+    """Return defect totals, affected records and data quality rates.
+
+    Defect Count > 0 marks a record with defects. Error Percentage counts each
+    row with missing, invalid or extreme data once, including downtime blanks.
+    Model flags alone never count. Unavailable measurements remain null."""
     return report.metrics
 
 
@@ -91,7 +99,7 @@ def machines(report: Report) -> MachineProductionResponse:
 
 @router.get("/data-quality", tags=["Quality"], summary="Get validation and metric coverage")
 def data_quality(report: Report) -> DataQualityResponse:
-    """Review issues and coverage. Unknown defect counts limit totals and rates."""
+    """Review issues and coverage. Unknown defect counts limit defect totals and defect record rates."""
     return DataQualityResponse(data_quality=report.data_quality, metric_coverage=report.metric_coverage)
 
 

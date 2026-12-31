@@ -82,8 +82,9 @@ def test_null_metrics_and_environment_override(tmp_path, monkeypatch):
     monkeypatch.setenv("RESULTS_PATH", str(target))
     with TestClient(create_app()) as http:
         metrics = http.get("/api/v1/metrics").json()
-        for name in ("average_cycle_time", "error_percentage", "total_defects"):
+        for name in ("average_cycle_time", "defect_record_percentage", "total_defects"):
             assert metrics[name] is None
+        assert metrics["error_percentage"] == 100
 
 
 @pytest.mark.parametrize("endpoint", ["metrics", "machines", "data-quality", "results"])
@@ -100,6 +101,7 @@ def test_unavailable_report(client, path, endpoint, content):
 
 @pytest.mark.parametrize("key,value", [
     ("total_records", "2500"), ("total_records", 1), ("error_percentage", 101),
+    ("error_percentage", 9.36), ("defect_record_percentage", 0.68),
     ("average_cycle_time", float("inf")), ("total_defects", -1),
 ])
 def test_schema_rejects_invalid_metrics(client, path, key, value):

@@ -100,12 +100,12 @@ def clean_data(fields: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
-def _outside_fences(values: pd.Series) -> pd.Series:
+def _outside_fences(values: pd.Series, multiplier: float = 1.5) -> pd.Series:
     """Use batch IQR fences for review only, skipping undefined or zero spreads."""
     lower, upper = values.quantile([0.25, 0.75])
     if pd.isna(lower) or upper <= lower:
         return pd.Series(False, index=values.index)
-    margin = 1.5 * (upper - lower)
+    margin = multiplier * (upper - lower)
     return ~values.between(lower - margin, upper + margin)
 
 
@@ -187,4 +187,11 @@ def process_data(path: str | Path = DEFAULT_CSV) -> tuple[pd.DataFrame, dict[str
     data["is_duplicate"] = duplicates
     data["is_valid"] = ~data.index.isin([row for rows in errors.values() for row in rows])
     LOGGER.info("Processed %d records from %s, %d invalid", len(raw), path, report["invalid_records"])
+    # Freeze the outer temperature fences at batch scope, before any filtering.
+    # Keep critical validation separate because it determines model eligibility.
+    data["has_data_error"] = (
+        ~data["is_valid"] | fields.isna().any(axis=1)
+        | _outside_fences(data["temperature"], multiplier=3.0)
+    ).fillna(False)
+    report["data_error_rows"] = data.index[data["has_data_error"]].tolist()
     return data, report

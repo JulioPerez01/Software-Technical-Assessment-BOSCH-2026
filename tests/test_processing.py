@@ -27,6 +27,25 @@ def write_csv(tmp_path):
     return write
 
 
+@pytest.mark.parametrize("field", range(len(EVENT)))
+def test_each_blank_counts_once_even_during_downtime(write_csv, field):
+    row = EVENT.copy()
+    row[3:5] = ["0", "Downtime"]
+    row[field] = " "
+    data, quality = process_data(write_csv(row, ["bad", "", "bad", "-2", "", "-1", ""]))
+    assert data.has_data_error.tolist() == [True, True]
+    assert quality["data_error_rows"] == [1, 2]
+
+
+def test_temperature_outer_fences_and_warning_only_values(write_csv):
+    # Q1 = 40, Q3 = 50. Inclusive outer limits are 10 and 80.
+    values = [9, 10, 20, 40, 41, 42, 43, 44, 45, 50, 70, 80, 81]
+    data, report = process_data(write_csv(*[EVENT[:-1] + [t] for t in values]))
+    assert report["data_error_rows"] == [1, 13]
+    assert data.is_valid.all()
+    assert report["warnings"]["unusual_temperature"] == [1, 2, 3, 11, 12, 13]
+
+
 def test_normalization_and_types(write_csv, monkeypatch):
     event = [" 2026-11-02 06:00:00 ", " mc-001 ", "prd-001", " 47.72 ", " REJECTED ", "1", "42"]
     path = write_csv(event, header=HEADER.replace("Machine ID", " MACHINE   id "))

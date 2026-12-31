@@ -58,7 +58,10 @@ def test_group_denominators_and_unknowns(events):
     assert result["numeric_issue_percentage"] == pytest.approx(200 / 7)
     assert result["missing_downtime_cycles"] == 1
     assert result["metrics"]["total_defects"] == 5
-    assert result["metrics"]["error_percentage"] == pytest.approx(200 / 7)
+    assert result["metrics"]["defect_record_percentage"] == pytest.approx(200 / 7)
+    assert result["metrics"]["error_percentage"] == pytest.approx(300 / 7)
+    assert result["metrics"]["records_with_data_errors"] == 3
+    assert result["critical_error_percentage"] == pytest.approx(200 / 7)
     assert result["known_defect_records"] == 5
     assert result["statuses"][-1]["records"] == 1
     assert sum(s["percentage"] for s in result["statuses"]) == pytest.approx(100)
@@ -69,6 +72,7 @@ def test_group_denominators_and_unknowns(events):
     assert result["pareto"][0]["cumulative_percentage"] == 60
     pair = result["by_machine_product"][0]
     assert pair["records"] == 2 and pair["unknown_defect_records"] == 1
+    assert pair["defect_record_percentage"] == 50
     assert pair["error_percentage"] == 50
     assert pair["active_average_cycle_time"] == 10
 

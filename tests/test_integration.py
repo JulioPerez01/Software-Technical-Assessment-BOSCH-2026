@@ -3,6 +3,7 @@
 import csv
 import json
 import math
+from statistics import quantiles
 from collections import Counter
 from datetime import datetime
 from decimal import Decimal
@@ -14,6 +15,47 @@ from src import pipeline
 from src.advanced_analytics import event_path
 from src.api import create_app
 from src.processing import DEFAULT_CSV
+
+
+def test_independent_data_errors(batch, rows):
+    """Use raw values and standard-library quartiles to audit this CSV."""
+    target, report = batch
+    values = [float(r["Temperature"]) for r in rows if r["Temperature"]]
+    q1, _, q3 = quantiles(values, method="inclusive")
+    margin = 3 * (q3 - q1)
+    affected = []
+    for number, row in enumerate(rows, 1):
+        try:
+            datetime.fromisoformat(row["Timestamp"])
+            valid_timestamp = True
+        except ValueError:
+            valid_timestamp = False
+        if (not all(row.values()) or not valid_timestamp
+                or float(row["Cycle Time"]) < 0 or int(row["Defect Count"]) < 0
+                or not q1 - margin <= float(row["Temperature"]) <= q3 + margin):
+            affected.append(number)
+    assert len(affected) == 17
+    assert report["data_quality"]["data_error_rows"] == affected
+    with TestClient(create_app(target)) as client:
+        for params in ({}, {"machine_id": "MC-001"}, {"product_id": "PRD-003"},
+                       {"production_status": "Downtime"},
+                       {"date_from": "2026-11-04", "date_to": "2026-11-05"}):
+            selected = [(i, r) for i, r in enumerate(rows, 1)
+                        if all(r[field] == params.get(key, r[field]) for field, key in (
+                            ("Machine ID", "machine_id"), ("Product ID", "product_id"),
+                            ("Production Status", "production_status")))
+                        and ("date_from" not in params or
+                             params["date_from"] <= r["Timestamp"][:10] <= params["date_to"])]
+            result = client.get("/api/v1/analytics", params=params).json()
+            count = sum(i in affected for i, _ in selected)
+            assert result["metrics"]["records_with_data_errors"] == count
+            assert result["metrics"]["error_percentage"] == pytest.approx(100 * count / len(selected))
+            for groups in (result["by_machine"].values(), result["by_product"].values(),
+                           result["by_machine_product"]):
+                assert sum(g["records_with_data_errors"] for g in groups) == count
+                for group in groups:
+                    assert group["error_percentage"] == pytest.approx(
+                        100 * group["records_with_data_errors"] / group["records"])
 
 
 @pytest.fixture(scope="module")
@@ -103,12 +145,14 @@ def test_csv_metrics_and_coverage(batch, rows):
         "average_cycle_time": pytest.approx(float(sum(usable) / len(usable))),
         "total_defects": sum(d for d in defects if d >= 0),
         "production_count_by_machine": machines,
-        "error_percentage": 100 * errors / len(rows),
+        "defect_record_percentage": 100 * errors / len(rows),
+        "records_with_defects": errors,
+        "records_with_data_errors": 17, "error_percentage": 0.68,
     }
     assert report["metric_coverage"] == {
         "cycle_time_records_used": len(usable),
         "unknown_defect_records": sum(d < 0 for d in defects),
-        "records_with_errors": errors,
+        "records_with_defects": errors,
     }
 
 
@@ -218,4 +262,4 @@ def test_real_combined_filter_denominators(batch, rows):
             assert group["active_cycle_records"] == len(cycles)
             assert group["active_average_cycle_time"] == pytest.approx(sum(cycles) / len(cycles))
             assert group["defect_share"] == pytest.approx(100 * sum(max(0, d) for d in counts) / defects)
-            assert group["error_percentage"] == pytest.approx(100 * sum(d > 0 for d in counts) / len(subset))
+            assert group["defect_record_percentage"] == pytest.approx(100 * sum(d > 0 for d in counts) / len(subset))
